@@ -1,0 +1,16 @@
+# Uploaded datasets (runtime artifacts)
+data/uploads/*
+!data/uploads/.gitkeep
+
+# Generated outputs (runtime artifacts)
+results/*
+!results/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+docs/AI_ASSISTED_DEVELOPMENT_GUIDE.md
+.agents/
+AGENT.md
