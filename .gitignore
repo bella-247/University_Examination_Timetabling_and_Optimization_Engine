@@ -13,4 +13,6 @@ __pycache__/
 
 docs/AI_ASSISTED_DEVELOPMENT_GUIDE.md
 .agents/
+.*/
+!.streamlit
 AGENT.md
