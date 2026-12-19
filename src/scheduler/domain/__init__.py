@@ -1,14 +1,26 @@
 from scheduler.domain.models import (
+    Department,
+    Section,
     Student,
-    Exam, 
+    Examination,
     Room,
-    Timeslot
+    TimePeriod,
+    Timeslot,
+    DateTimeInterval,
+    DomainModel,
 )
 
+from scheduler.domain.dataset import Dataset
 
 __all__ = [
+    "Department",
+    "Section",
     "Student",
-    "Exam",
+    "Examination",
     "Room",
-    "Timeslot"
+    "TimePeriod",
+    "Timeslot",
+    "DateTimeInterval",
+    "DomainModel",
+    "Dataset",
 ]

@@ -1,32 +1,80 @@
-
-from datetime import date, time
+from datetime import date, datetime, time, timezone
 
 import pytest
 from pydantic import ValidationError
 
-from scheduler.domain.models import Exam, Room, Student, Timeslot
+from scheduler.domain.models import (
+    DateTimeInterval,
+    Department,
+    Examination,
+    Room,
+    Section,
+    Student,
+    TimePeriod,
+    Timeslot,
+)
 
 
-# -------------------------
+# Department tests
+
+def test_department_creation():
+    department = Department(
+        id="D001",
+        name="Software Engineering",
+    )
+
+    assert department.id == "D001"
+    assert department.name == "Software Engineering"
+
+
+# Section tests
+
+def test_section_creation():
+    section = Section(
+        id="S001",
+        name="Section A",
+        department_id="D001",
+        academic_year=3,
+    )
+
+    assert section.id == "S001"
+    assert section.name == "Section A"
+    assert section.department_id == "D001"
+    assert section.academic_year == 3
+
+
+@pytest.mark.parametrize("academic_year", [0, -1])
+def test_section_rejects_non_positive_academic_year(academic_year):
+    with pytest.raises(ValidationError):
+        Section(
+            id="S001",
+            name="Section A",
+            department_id="D001",
+            academic_year=academic_year,
+        )
+
+
 # Student tests
-# -------------------------
 
 def test_student_creation():
     student = Student(
-        id="S001",
+        id="ST001",
         name="Abel Mekonen",
+        section_id="S001",
         exam_ids=["EX001", "EX002"],
     )
 
-    assert student.id == "S001"
+    assert student.id == "ST001"
     assert student.name == "Abel Mekonen"
+    assert student.section_id == "S001"
     assert student.exam_ids == ["EX001", "EX002"]
 
 
 def test_student_defaults_to_empty_exam_list():
     student = Student(
-        id="S001",
+        id="ST001",
         name="Abel Mekonen",
+        section_id="S001",
     )
 
     assert student.exam_ids == []
@@ -35,8 +83,9 @@ def test_student_defaults_to_empty_exam_list():
 def test_student_rejects_duplicate_exam_ids():
     with pytest.raises(ValidationError):
         Student(
-            id="S001",
+            id="ST001",
             name="Abel Mekonen",
+            section_id="S001",
             exam_ids=["EX001", "EX001"],
         )
 
@@ -44,109 +93,233 @@ def test_student_rejects_duplicate_exam_ids():
 def test_student_rejects_empty_name():
     with pytest.raises(ValidationError):
         Student(
-            id="S001",
+            id="ST001",
             name="   ",
+            section_id="S001",
         )
 
 
-# -------------------------
-# Exam tests
-# -------------------------
+# Examination tests
 
-def test_exam_creation():
-    exam = Exam(
+def test_examination_creation():
+    examination = Examination(
         id="EX001",
         name="Data Structures",
+        department_id="D001",
+        academic_year=3,
         duration_minutes=120,
-        eligible_slot_ids=["T001", "T002"],
+        eligible_timeslot_ids=["TS001", "TS002"],
     )
 
-    assert exam.id == "EX001"
-    assert exam.name == "Data Structures"
-    assert exam.duration_minutes == 120
-    assert exam.eligible_slot_ids == ["T001", "T002"]
+    assert examination.id == "EX001"
+    assert examination.name == "Data Structures"
+    assert examination.department_id == "D001"
+    assert examination.academic_year == 3
+    assert examination.duration_minutes == 120
+    assert examination.eligible_timeslot_ids == ["TS001", "TS002"]
 
 
-def test_exam_allows_none_eligible_slots():
-    exam = Exam(
+def test_examination_allows_none_eligible_timeslots():
+    examination = Examination(
         id="EX001",
         name="Data Structures",
+        department_id="D001",
+        academic_year=3,
         duration_minutes=120,
-        eligible_slot_ids=None,
+        eligible_timeslot_ids=None,
     )
 
-    assert exam.eligible_slot_ids is None
+    assert examination.eligible_timeslot_ids is None
 
 
-def test_exam_allows_empty_eligible_slots():
-    exam = Exam(
+def test_examination_allows_empty_eligible_timeslots():
+    examination = Examination(
         id="EX001",
         name="Data Structures",
+        department_id="D001",
+        academic_year=3,
         duration_minutes=120,
-        eligible_slot_ids=[],
+        eligible_timeslot_ids=[],
     )
 
-    assert exam.eligible_slot_ids == []
+    assert examination.eligible_timeslot_ids == []
 
 
 @pytest.mark.parametrize("duration", [0, -1])
-def test_exam_rejects_non_positive_duration(duration):
+def test_examination_rejects_non_positive_duration(duration):
     with pytest.raises(ValidationError):
-        Exam(
+        Examination(
             id="EX001",
             name="Data Structures",
+            department_id="D001",
+            academic_year=3,
             duration_minutes=duration,
         )
 
 
-def test_exam_rejects_duplicate_eligible_slot_ids():
+def test_examination_rejects_duplicate_eligible_timeslot_ids():
     with pytest.raises(ValidationError):
-        Exam(
+        Examination(
             id="EX001",
             name="Data Structures",
+            department_id="D001",
+            academic_year=3,
             duration_minutes=120,
-            eligible_slot_ids=["T001", "T001"],
+            eligible_timeslot_ids=["TS001", "TS001"],
         )
 
 
-# -------------------------
+# TimePeriod tests
+
+def test_time_period_creation():
+    period = TimePeriod(
+        id="TP001",
+        name="Morning",
+        start_time=time(9, 0),
+        end_time=time(12, 0),
+    )
+
+    assert period.id == "TP001"
+    assert period.name == "Morning"
+    assert period.start_time == time(9, 0)
+    assert period.end_time == time(12, 0)
+
+
+def test_time_period_rejects_end_before_start():
+    with pytest.raises(ValidationError):
+        TimePeriod(
+            id="TP001",
+            name="Morning",
+            start_time=time(12, 0),
+            end_time=time(9, 0),
+        )
+
+
+def test_time_period_rejects_equal_times():
+    with pytest.raises(ValidationError):
+        TimePeriod(
+            id="TP001",
+            name="Morning",
+            start_time=time(9, 0),
+            end_time=time(9, 0),
+        )
+
+
+def test_time_period_rejects_timezone_aware_times():
+    with pytest.raises(ValidationError):
+        TimePeriod(
+            id="TP001",
+            name="Morning",
+            start_time=time(9, 0, tzinfo=timezone.utc),
+            end_time=time(12, 0),
+        )
+
+
+def test_time_period_is_immutable():
+    period = TimePeriod(
+        id="TP001",
+        name="Morning",
+        start_time=time(9, 0),
+        end_time=time(12, 0),
+    )
+
+    with pytest.raises(ValidationError):
+        period.name = "Afternoon"
+
+
+# Timeslot tests
+
+def test_timeslot_creation():
+    timeslot = Timeslot(
+        id="TS001",
+        date=date(2027, 1, 10),
+        period_id="TP001",
+    )
+
+    assert timeslot.id == "TS001"
+    assert timeslot.date == date(2027, 1, 10)
+    assert timeslot.period_id == "TP001"
+
+
+# DateTimeInterval tests
+
+def test_datetime_interval_creation():
+    interval = DateTimeInterval(
+        start_at=datetime(2027, 1, 10, 9, 0),
+        end_at=datetime(2027, 1, 10, 12, 0),
+    )
+
+    assert interval.start_at == datetime(2027, 1, 10, 9, 0)
+    assert interval.end_at == datetime(2027, 1, 10, 12, 0)
+
+
+def test_datetime_interval_rejects_end_before_start():
+    with pytest.raises(ValidationError):
+        DateTimeInterval(
+            start_at=datetime(2027, 1, 10, 12, 0),
+            end_at=datetime(2027, 1, 10, 9, 0),
+        )
+
+
+def test_datetime_interval_rejects_equal_times():
+    with pytest.raises(ValidationError):
+        DateTimeInterval(
+            start_at=datetime(2027, 1, 10, 9, 0),
+            end_at=datetime(2027, 1, 10, 9, 0),
+        )
+
+
+def test_datetime_interval_rejects_inconsistent_timezone_awareness():
+    with pytest.raises(ValidationError):
+        DateTimeInterval(
+            start_at=datetime(
+                2027, 1, 10, 9, 0, tzinfo=timezone.utc
+            ),
+            end_at=datetime(2027, 1, 10, 12, 0),
+        )
+
+
 # Room tests
-# -------------------------
 
 def test_room_creation():
     room = Room(
         id="R001",
         name="Room A",
-        capacity=60,
-        available_slot_ids=["T001", "T002"],
+        physical_capacity=60,
+        available_intervals=[
+            DateTimeInterval(
+                start_at=datetime(2027, 1, 10, 8, 0),
+                end_at=datetime(2027, 1, 10, 17, 0),
+            )
+        ],
     )
 
     assert room.id == "R001"
     assert room.name == "Room A"
-    assert room.capacity == 60
-    assert room.available_slot_ids == ["T001", "T002"]
+    assert room.physical_capacity == 60
+    assert len(room.available_intervals) == 1
 
 
-def test_room_allows_none_available_slots():
+def test_room_allows_none_available_intervals():
     room = Room(
         id="R001",
         name="Room A",
-        capacity=60,
-        available_slot_ids=None,
+        physical_capacity=60,
+        available_intervals=None,
     )
 
-    assert room.available_slot_ids is None
+    assert room.available_intervals is None
 
 
-def test_room_allows_empty_available_slots():
+def test_room_allows_empty_available_intervals():
     room = Room(
         id="R001",
         name="Room A",
-        capacity=60,
-        available_slot_ids=[],
+        physical_capacity=60,
+        available_intervals=[],
     )
 
-    assert room.available_slot_ids == []
+    assert room.available_intervals == []
 
 
 @pytest.mark.parametrize("capacity", [0, -1])
@@ -155,95 +328,50 @@ def test_room_rejects_non_positive_capacity(capacity):
         Room(
             id="R001",
             name="Room A",
-            capacity=capacity,
+            physical_capacity=capacity,
         )
 
 
-def test_room_rejects_duplicate_available_slot_ids():
-    with pytest.raises(ValidationError):
-        Room(
-            id="R001",
-            name="Room A",
-            capacity=60,
-            available_slot_ids=["T001", "T001"],
-        )
-
-
-# -------------------------
-# Timeslot tests
-# -------------------------
-
-def test_timeslot_creation():
-    timeslot = Timeslot(
-        id="T001",
-        date=date(2027, 1, 10),
-        start_time=time(9, 0),
-        end_time=time(12, 0),
-    )
-
-    assert timeslot.id == "T001"
-    assert timeslot.date == date(2027, 1, 10)
-    assert timeslot.start_time == time(9, 0)
-    assert timeslot.end_time == time(12, 0)
-
-
-def test_timeslot_rejects_end_time_before_start_time():
-    with pytest.raises(ValidationError):
-        Timeslot(
-            id="T001",
-            date=date(2027, 1, 10),
-            start_time=time(12, 0),
-            end_time=time(9, 0),
-        )
-
-
-def test_timeslot_rejects_equal_start_and_end_times():
-    with pytest.raises(ValidationError):
-        Timeslot(
-            id="T001",
-            date=date(2027, 1, 10),
-            start_time=time(9, 0),
-            end_time=time(9, 0),
-        )
-
-
-# -------------------------
 # Shared validation tests
-# -------------------------
 
 @pytest.mark.parametrize("identifier", ["", "   "])
 def test_entities_reject_empty_identifiers(identifier):
     with pytest.raises(ValidationError):
-        Student(
+        Department(
             id=identifier,
-            name="Abel Mekonen",
+            name="Software Engineering",
         )
 
 
-def test_exam_rejects_empty_name():
+@pytest.mark.parametrize("model_data", [
+    {
+        "id": "D001",
+        "name": "   ",
+    },
+    {
+        "id": "R001",
+        "name": "   ",
+        "physical_capacity": 60,
+    },
+])
+def test_entities_reject_empty_names(model_data):
+    model = (
+        Department
+        if "physical_capacity" not in model_data
+        else Room
+    )
+
     with pytest.raises(ValidationError):
-        Exam(
-            id="EX001",
-            name="   ",
-            duration_minutes=120,
-        )
-
-
-def test_room_rejects_empty_name():
-    with pytest.raises(ValidationError):
-        Room(
-            id="R001",
-            name="   ",
-            capacity=60,
-        )
+        model(**model_data)
 
 
 def test_entities_reject_unknown_fields():
     with pytest.raises(ValidationError):
         Student.model_validate(
             {
-                "id": "S001",
+                "id": "ST001",
                 "name": "Abel Mekonen",
+                "section_id": "S001",
                 "unknown_field": "unexpected",
             }
         )
