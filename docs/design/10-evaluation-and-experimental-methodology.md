@@ -2,53 +2,52 @@
 
 ## 10.1 Purpose
 
-The purpose of the experimental evaluation is to determine:
+The purpose of experimental evaluation is to determine:
 
 - Whether DSatur produces better initial timetables than First-Fit.
-- Whether Simulated Annealing improves DSatur's initial timetable.
-- What computational cost is associated with these improvements.
-- How stable the optimization results are across random seeds.
-- How sensitive the results are to selected objective-function parameters.
+- Whether Simulated Annealing improves a feasible DSatur timetable.
+- What computational cost is associated with construction, room allocation, and optimization.
+- How stable results are across random seeds.
+- How sensitive results are to objective weights, thresholds, usable-capacity policy, and search parameters.
+- How shared-room, multi-room, overlapping timeslot, and availability scenarios affect feasibility, utilization, fragmentation, and runtime.
+- Whether missing/unverifiable room-sharing policy is reported honestly rather than counted as feasibility.
 
 ## 10.2 Algorithms Under Evaluation
 
 ### Algorithm A: First-Fit
 
-A simple greedy baseline.
+A deterministic greedy baseline. Examinations are processed in stable input order and assigned to the first feasible timeslot and room-allocation combination. No backtracking is performed.
 
-Examinations are processed in input order and assigned to the first feasible timeslot-room combination.
+### Algorithm B: DSatur with Bounded Backtracking
 
-No backtracking is performed.
-
-### Algorithm B: DSatur
-
-A room-aware DSatur constructor using bounded backtracking.
-
-Examinations are prioritized by saturation degree, with the specified tie-breaking rules.
+A room-aware, temporal-aware DSatur constructor using bounded backtracking with configurable search limits.
 
 ### Algorithm C: DSatur + Simulated Annealing
 
-DSatur generates the initial feasible timetable.
+DSatur generates the initial feasible timetable. Simulated Annealing then attempts to reduce objective cost while preserving all hard constraints.
 
-Simulated Annealing then attempts to reduce its soft-constraint cost.
-
-All three algorithms use the same input data and hard-constraint definitions.
-
-Their differences in search strategies and effort must be disclosed.
+All algorithms use the same datasets, hard constraints, room capacity/sharing policy, objective definition, and measurement procedure. Their differences in search strategy and effort must be disclosed.
 
 ## 10.3 Evaluation Metrics
 
 | Metric | Purpose |
 |---|---|
-| Feasibility | Determines whether all hard constraints are satisfied |
-| Hard violations | Identifies correctness failures |
-| Soft cost | Measures timetable quality |
-| Timeslots used | Measures timetable compactness |
+| Feasibility / status | Determines whether the result is `SCHEDULED`, `INFEASIBLE`, `SEARCH_LIMIT_REACHED`, or an error |
+| Hard-constraint violations | Identifies correctness failures across H1–H14 |
+| Soft-objective cost `C(S)` | Measures timetable quality using weighted S1–S5 |
+| Soft-objective components | Reports fairness, utilization, fragmentation, convenience, and compactness separately |
 | Execution time | Measures computational efficiency |
-| Search nodes | Measures constructor search effort |
-| Room utilization | Measures assigned room-capacity usage |
-| SA iterations | Measures optimization effort |
-| Improvement percentage | Measures reduction in objective cost |
+| Scheduled / unscheduled examinations | Measures construction completeness |
+| Room utilization | Measures occupancy against usable room capacity, including shared rooms |
+| Cohort fairness | Measures round-based fairness across cohorts |
+| Student gaps | Reports break/gap characteristics and two-hour-margin compliance |
+| Rooms used | Measures how many rooms are used |
+| Fragmentation | Measures unnecessary splitting across rooms |
+| Timeslots used | Measures timetable compactness |
+| Search iterations / search nodes | Measures construction and optimization effort |
+| Improvement percentage | Measures reduction in objective cost when defined |
+
+Hard-constraint violations must be reported separately and must never be averaged into the soft cost of a feasible timetable.
 
 ## 10.4 Improvement Percentage
 
@@ -57,121 +56,108 @@ Improvement(\%)=
 \frac{C_{initial}-C_{final}}{C_{initial}}\times100
 \]
 
-If the initial cost is zero, the percentage is undefined.
-
-The system must report the initial and final costs rather than divide by zero.
+If the initial cost is zero, the percentage is undefined and must be reported as undefined rather than dividing by zero. Initial and final costs must still be reported.
 
 ## 10.5 Experimental Procedure
 
 For each dataset:
 
-1. Run First-Fit.
-2. Run DSatur.
-3. Independently validate each result.
-4. Record scheduling status, runtime, and objective cost.
-5. If DSatur produces a feasible timetable, run Simulated Annealing at least ten times using different seeds.
-6. Independently validate every optimized result.
-7. Record initial and final costs.
-8. Record SA iterations and execution time.
-9. Calculate summary statistics.
-10. Compare the results.
+1. Validate the dataset and derive cohorts, sections, and enrollments.
+2. Run First-Fit.
+3. Run DSatur with bounded backtracking.
+4. Independently validate each result.
+5. Record scheduling status, feasibility, hard-constraint violations, objective components and total, execution time, and search effort.
+6. If DSatur produces a feasible timetable, run Simulated Annealing at least ten times using different seeds.
+7. Independently validate every optimized result.
+8. Record initial and final objective components/total, SA iterations, accepted/rejected moves, search effort, and execution time.
+9. Calculate summary statistics while retaining failed or limited runs in the report.
+10. Compare results and document configuration and policy assumptions.
 
 ## 10.6 Repeated-Run Statistics
 
-For repeated SA experiments, report:
+For repeated Simulated Annealing experiments, report:
 
 - Mean final objective cost.
 - Minimum final objective cost.
 - Maximum final objective cost.
 - Standard deviation.
 - Mean execution time.
+- Counts of statuses and failures.
 
-Do not report only the best run.
-
-If some runs fail or terminate without an improved result, retain and report those outcomes rather than silently excluding them.
+Do not report only the best run. Runs that fail, stop at a search limit, or produce no improved result must be retained and reported rather than silently excluded.
 
 ## 10.7 Dataset Strategy
 
-Initial evaluation will use synthetic datasets.
+Initial evaluation uses synthetic datasets varying in:
 
-Synthetic datasets should vary in:
+- Number of departments and academic years.
+- Number of cohorts and sections per department.
+- Section sizes, including non-equal and non-50 sizes.
+- Number of students and examinations.
+- Enrollment density and conflict graph density.
+- Number of rooms and physical/usable capacity distributions.
+- Number of time periods and timeslots.
+- Non-contiguous dates and overlapping timeslot definitions.
+- Room availability restrictions across overlapping timeslots and actual examination intervals.
+- Examination duration distributions.
+- Eligibility and room availability restrictions.
+- Cohort-synchronization, multi-room, shared-room, and missing/unverifiable sharing-policy scenarios.
+- Validation scenarios for cross-cohort enrollment (proposed policy) and referenced TimePeriod immutability where relevant to dataset generation.
 
-- Number of students.
-- Number of examinations.
-- Number of rooms.
-- Number of timeslots.
-- Enrollment density.
-- Conflict graph density.
-- Room capacity distribution.
-- Examination duration distribution.
-- Availability restrictions.
-
-This allows controlled experiments.
-
-Established examination-timetabling benchmark datasets may be considered later, provided their constraints can be mapped appropriately to the system.
-
-Any dataset transformation must be documented.
+Established examination-timetabling benchmark datasets may be considered later if their structures and constraints can be mapped appropriately. Any dataset transformation must be documented.
 
 ## 10.8 Fair Comparison
 
-The following must remain consistent:
+The following must remain consistent across compared algorithms:
 
-- Dataset.
-- Hard constraints.
-- Soft-constraint objective.
+- Dataset and derived domain data.
+- Hard constraints and policies.
+- Soft-objective weights and thresholds.
 - Machine environment.
 - Measurement procedure.
 
-However, First-Fit, DSatur, and DSatur + SA perform different amounts of search.
-
-Their search effort must be reported rather than presented as identical.
-
-For example, DSatur's backtracking-node count and SA's iteration count should be recorded separately.
+The algorithms perform different amounts of search. Search nodes, SA iterations, room-allocation calls, and runtime should be reported separately rather than presenting search effort as identical.
 
 ## 10.9 Parameter Sensitivity
 
-The initial objective weights are:
+The evaluation should investigate:
 
-\[
-(w_1,w_2,w_3)=(5,1,3)
-\]
+- Alternative weights `(wf, wu, wr, ws, wc)` for S1–S5.
+- Configurable thresholds in S4 and related policies.
+- Different usable-capacity factors, including the default `0.5`.
+- DSatur search-node limits.
+- Simulated Annealing temperature, cooling, iterations, and seeds.
+- Shared-room policy settings, where policies are defined.
 
-The evaluation should investigate alternative weight combinations.
-
-The purpose is to determine whether changing policy priorities significantly changes the resulting timetable quality.
-
-SA parameters may also be varied in controlled experiments.
-
-Change one parameter group at a time where practical.
+Change one parameter group at a time where practical. The purpose is to understand sensitivity, not to claim universal optimal defaults.
 
 ## 10.10 Experiment Records
 
 Each experiment should record:
 
 - Experiment identifier.
-- Dataset identifier.
+- Dataset identifier and dataset characteristics.
 - Algorithm.
-- Configuration.
+- Configuration: usable-capacity factor, room-sharing policy and verification status, objective weights and thresholds, search limits, SA parameters.
+- Resolved timeslot/period intervals used for the run where needed for reproducibility.
 - Random seed.
 - Execution time.
 - Scheduling status.
-- Hard-constraint violations.
-- Initial objective cost.
-- Final objective cost.
-- Iteration count.
-- Search effort.
-- Software environment.
+- Hard-constraint violations and feasibility.
+- Scheduled / unscheduled examination counts.
+- Initial and final objective components and total cost.
+- Room utilization, cohort fairness, student gaps, rooms used, fragmentation, and timeslots used.
+- Iteration count and search effort.
+- Software and environment details where available.
 
 ## 10.11 Interpretation
 
-A lower soft cost does not automatically establish that an algorithm is better in every respect.
+A lower soft-objective cost does not automatically establish that an algorithm is better in every respect. Results must be interpreted alongside:
 
-Results must be interpreted alongside:
-
-- Feasibility.
-- Runtime.
-- Search effort.
+- Feasibility and validation status, including any policy-unverified status.
+- Runtime and search effort.
 - Reproducibility.
-- Objective-function assumptions.
+- Objective-function and policy assumptions, including unresolved room-sharing/separation rules and proposed enrollment policy status.
+- Fairness, utilization, fragmentation, and student convenience components.
 
-A feasible timetable with a higher cost may still be preferable under different operational priorities.
+A feasible timetable with a higher cost may be preferable under different institutional priorities. Measured results must be distinguished from theoretical expectations.

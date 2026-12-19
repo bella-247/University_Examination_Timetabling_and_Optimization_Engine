@@ -2,188 +2,281 @@
 
 ## 11.1 Development Strategy
 
-The system shall be implemented incrementally.
+The system shall be implemented incrementally across twelve phases. Each phase must produce a working, testable increment before the next major phase begins.
 
-Each phase must produce a working, testable component before the next major phase begins.
+The project prioritizes algorithmic correctness, constraint integrity, and reproducible evaluation before interface polish. Existing source files that implement the earlier one-room/non-overlapping-timeslot baseline must be migrated deliberately rather than extended with conflicting assumptions.
 
-The project should prioritize algorithmic correctness before interface polish.
-
-## Phase 1: Project Foundation
+## Phase 1: Requirements and Domain Specification
 
 ### Tasks
 
-- Initialize the Python project.
-- Configure uv.
-- Configure dependencies.
-- Establish the initial package structure.
-- Define domain models.
-- Define the JSON input contract.
-- Implement input validation.
-- Create sample datasets.
+- Reconcile and approve the requirements baseline in `docs/design/`, `docs/requirements/SRS.md`, and `README.md`.
+- Finalize definitions of academic structure, cohorts, sections, examinations, rooms, time periods, and timeslots.
+- Define H1–H14 and S1–S5, configuration boundaries, statuses, and input/output contracts.
+- Record unresolved policies, including the concrete room-sharing separation policy and fairness formalization; distinguish recommended design decisions (for example referenced TimePeriod immutability) from proposed policies requiring university approval (for example cross-cohort enrollment default rejection).
+- Define testing and evaluation strategy, including shared-room policy treatment, actual-interval availability/occupancy, and period historical consistency.
 
 ### Deliverable
 
-A working input-loading and validation module.
+An approved, internally consistent documentation baseline with open decisions explicitly tracked.
 
 ### Completion Criteria
 
-- Valid datasets can be loaded.
-- Invalid datasets are rejected.
-- Domain entities are represented by structured models.
+- Requirements, constraints, architecture, tests, and roadmap are consistent.
+- No outdated one-room or non-overlapping-timeslot assumptions remain.
+- Unresolved decisions are documented without invented policies.
+
+## Phase 2: Domain Models and Tests
+
+### Tasks
+
+- Implement Department, Section, Student, Examination, Room, TimePeriod, and Timeslot models.
+- Implement derived Cohort and enrollment mappings; capture a student's section-derived cohort and proposed cross-cohort policy validation support.
+- Implement timetable solution models, room allocations, enums/statuses, and policy value objects/interfaces (usable capacity, room-sharing/separation policy including explicit unverified state).
+- Implement Pydantic validation and domain-level invariants; ensure referenced TimePeriod immutability and explicit availability semantics are representable.
+- Add unit tests for models, cohort derivation, section membership, enrollment policy classification, period immutability, policy values, and capacity calculations.
+
+### Deliverable
+
+Tested concrete domain model package.
+
+### Completion Criteria
+
+- Valid entities and relationships parse and validate correctly.
+- Invalid references, duplicates, and invalid values are rejected.
+- Cohort derivation and enrollment ownership follow the specification.
 - Unit tests pass.
 
-## Phase 2: Conflict Graph
+## Phase 3: Data Loading and Validation
 
 ### Tasks
 
-- Derive enrollment mappings.
-- Construct the weighted conflict graph.
-- Implement adjacency operations.
-- Calculate graph statistics.
-- Test graph construction.
+- Implement JSON dataset loading and synthetic sample generation.
+- Implement full input validation for references, list uniqueness, periods, timeslots, rooms, exams, students, and sections.
+- Allow overlapping timeslots and non-contiguous dates.
+- Distinguish structural validation errors from semantic issues: proposed cross-cohort enrollment-policy violations, referenced TimePeriod change rejection, zero-capacity/no-eligible-timeslot scheduling issues, and missing/unverifiable sharing policy.
+- Implement explicit room availability semantics (`null`/empty/list permission plus overlapping timeslot non-transfer) and actual-interval coverage rules.
+- Add sample datasets and validation tests.
+- Implement consistent configuration loading and validation, including policy status reporting.
 
 ### Deliverable
 
-A correct conflict graph module.
+A working dataset loading and validation module with sample data.
 
 ### Completion Criteria
 
-- Vertices match examinations.
-- Edges match shared-student conflicts.
-- Edge weights match shared enrollment counts.
-- Graph statistics are correct.
+- Valid datasets load into structured models.
+- Invalid datasets produce meaningful errors.
+- Overlapping timeslot definitions and skipped dates are accepted.
+- Unit tests pass.
 
-## Phase 3: Initial Scheduling
+## Phase 4: Preprocessing and Indexes
 
 ### Tasks
 
-- Implement First-Fit.
-- Implement DSatur selection.
-- Implement saturation-degree calculation.
-- Implement room feasibility.
-- Implement candidate ordering.
-- Implement bounded backtracking.
-- Implement rollback.
-- Implement independent timetable validation.
+- Derive cohorts, sections, and enrollment mappings; check the proposed cohort-match policy in semantic preparation.
+- Convert timeslots to actual date-time intervals and preserve resolved interval metadata for validation/export.
+- Compute usable room capacities and availability indexes under the explicit timeslot-permission semantics.
+- Build candidate timeslot indexes and temporal compatibility data.
+- Prepare lookup structures for scheduling and validation, including actual-interval room occupancy needs.
+- Add preprocessing tests.
 
 ### Deliverable
 
-A working initial timetable generator.
+Reusable problem-preparation structures independent of algorithms.
 
 ### Completion Criteria
 
-- First-Fit follows its greedy specification.
-- DSatur follows its selection rules.
-- Room and timeslot constraints are respected.
-- Backtracking restores state correctly.
-- Generated schedules pass independent validation.
+- Derived data matches authoritative input.
+- Usable capacity and datetime conversions match manually verified examples.
+- Preprocessing is deterministic and tested.
 
-## Phase 4: Objective Function
+## Phase 5: Weighted Conflict Graph
 
 ### Tasks
 
-- Implement consecutive-exam penalties.
-- Implement excessive-gap penalties.
-- Implement daily-load penalties.
-- Implement configurable weights.
-- Implement the combined objective function.
+- Construct conflict graph vertices for logical examinations.
+- Construct edges and weights from shared students.
+- Implement adjacency, degree, and graph statistics.
+- Integrate cohort and temporal metadata needed by scheduling.
+- Add unit tests and graph statistics output.
 
 ### Deliverable
 
-A tested timetable evaluation module.
+A correct weighted conflict graph module.
 
 ### Completion Criteria
 
-All penalty calculations match manually verified examples.
+- Vertices, edges, weights, adjacency, and degrees match hand-verified examples.
+- Graph construction uses student enrollment as the source of truth.
+- Tests pass.
 
-## Phase 5: Simulated Annealing
+## Phase 6: Hard-Constraint and Temporal Feasibility Engine
 
 ### Tasks
 
-- Define immutable or safely isolated solution states.
-- Implement single-exam moves.
-- Implement two-exam swaps.
-- Implement candidate feasibility checks.
-- Implement acceptance probability.
-- Implement geometric cooling.
-- Implement best-solution preservation.
-- Implement optimization history.
+- Implement hard constraints H1–H14 in a centralized constraint engine.
+- Implement actual-datetime overlap and two-hour-break checking.
+- Implement examination eligibility and duration checks.
+- Implement usable-capacity aggregation across shared rooms and overlapping intervals using actual datetimes.
+- Implement H8 room availability with explicit timeslot permission and interval coverage, ensuring overlapping timeslots do not transfer permission.
+- Implement room-sharing policy interface and explicit reporting for missing/unverifiable policy configuration; never invent separation rules or blanket exclusivity.
+- Implement deterministic structured violation reporting.
+- Add tests for each hard constraint and boundary condition.
 
 ### Deliverable
 
-A working Simulated Annealing optimizer.
+A reusable feasibility engine used by algorithms and mirrored independently later by the validator.
 
 ### Completion Criteria
 
+- Every H1–H14 rule is enforced and tested.
+- Temporal checks use actual intervals and correctly handle overlapping timeslots.
+- Room capacity checks aggregate total occupancy against usable capacity.
+- Policy-dependent behavior is not hardcoded.
+
+## Phase 7: Room Allocation Engine
+
+### Tasks
+
+- Implement student-level allocation of enrolled students to rooms.
+- Support single-room and multi-room examination allocations.
+- Support multiple sections sharing rooms and different examinations sharing a room subject to policies.
+- Enforce every student allocated exactly once, explicit timeslot availability semantics, usable capacity over actual overlapping intervals, and sharing policy through the configurable interface.
+- Report policy missing/unverifiable outcomes explicitly; do not claim shared-room allocation valid without policy verification.
+- Implement deterministic allocation ordering and rollback/tentative allocation support.
+- Add unit tests for multi-room, shared-room, capacity, and rollback cases.
+
+### Deliverable
+
+A dedicated room allocation component with structured results and failure reasons.
+
+### Completion Criteria
+
+- Every enrolled student is allocated exactly once per examination.
+- Multi-room and shared-room allocations pass constraint checks.
+- Allocation state can be restored cleanly.
+- Tests pass.
+
+## Phase 8: First-Fit
+
+### Tasks
+
+- Implement deterministic First-Fit using problem preparation, constraint engine, and room allocation engine.
+- Process examinations in stable order and timeslots chronologically.
+- Enforce all hard constraints and report heuristic failure without claiming infeasibility.
+- Add unit and integration tests for greedy success and failure.
+
+### Deliverable
+
+A working First-Fit baseline implementation.
+
+### Completion Criteria
+
+- First feasible assignment is selected deterministically.
+- Multi-room allocation works within First-Fit.
+- Failure status is reported distinctly from `INFEASIBLE`.
+- Tests pass.
+
+## Phase 9: DSatur with Bounded Backtracking
+
+### Tasks
+
+- Implement saturation-degree calculation and tie-breaking rules.
+- Implement temporal-aware and room-aware candidate generation.
+- Integrate room allocation into the search.
+- Implement configurable bounded backtracking and complete state rollback.
+- Track search nodes, statuses, and effort statistics.
+- Add tests for candidate ordering, backtracking, state restoration, and status distinction.
+
+### Deliverable
+
+A working room-aware, temporal-aware DSatur constructor.
+
+### Completion Criteria
+
+- Selection and tie-breaking follow the specification.
+- Backtracking restores assignments, allocations, and occupancy correctly.
+- Search-limit and infeasibility outcomes are distinct.
+- Tests pass.
+
+## Phase 10: Simulated Annealing
+
+### Tasks
+
+- Implement soft objectives S1–S5 and configurable combined objective C(S).
+- Implement isolated candidate generation for timeslot changes, room reallocations, room combination changes, and feasible swaps.
+- Integrate constraint checks and room allocation for affected examinations.
+- Implement acceptance probability, geometric cooling, termination, and best-solution preservation.
+- Implement configurable parameters, reproducible RNG, and optimization history.
+- Add tests for objective calculations, feasibility preservation, acceptance, rollback, and reproducibility.
+
+### Deliverable
+
+A working Simulated Annealing optimizer with tested objective function.
+
+### Completion Criteria
+
+- Objective components and combined cost match manually verified examples.
 - Feasible initial solutions remain feasible.
-- Infeasible candidates are rejected.
-- Best solution is preserved.
-- Random seeds work reproducibly.
-- Unit and integration tests pass.
+- Infeasible candidates are rejected without mutating current/best states.
+- Best feasible solution is preserved and results are reproducible with a seed.
+- Tests pass.
 
-## Phase 6: Experimental Evaluation
+## Phase 11: Independent Validation and Evaluation
 
 ### Tasks
 
-- Implement performance measurement.
-- Implement algorithm comparison.
-- Generate synthetic datasets.
-- Run repeated SA experiments.
-- Calculate summary statistics.
-- Record experiment configurations.
+- Implement the independent validator against H1–H14 without relying on algorithm state.
+- Ensure the validator reconstructs actual intervals/occupancy and independently reevaluates H7 sharing policy, reporting missing/unverifiable policy explicitly.
+- Implement validation report structures with affected identifiers.
+- Implement evaluation metrics for all defined metrics and objective components.
+- Implement algorithm comparison and repeated-seed experiment summaries.
+- Implement JSON/CSV export data preparation (`data/exporter.py`) including resolved timeslot/period intervals, configuration/policy metadata, and experiment records.
+- Add unit and integration tests for validator, metrics, comparison, and export.
 
 ### Deliverable
 
-A working evaluation and comparison module.
+A working validation, evaluation, and reporting module.
 
 ### Completion Criteria
 
-Results can be reproduced and compared across algorithms.
+- Independent validator detects deliberately corrupted schedules across all hard constraints.
+- Metrics and repeated-run statistics are reproducible and correct.
+- Algorithm comparison reports disclose feasibility, effort, and configuration.
+- Tests pass.
 
-## Phase 7: Streamlit Interface
+## Phase 12: Streamlit Integration and Visualization
 
 ### Tasks
 
-- Implement dataset upload.
-- Add sample dataset selection.
-- Display dataset statistics.
-- Add algorithm selection and configuration.
-- Display scheduling results.
-- Display validation reports.
-- Add timetable visualization.
-- Add graph visualization.
-- Add evaluation charts.
-- Add JSON and CSV export.
+- Implement dataset upload, sample selection, validation display, and statistics.
+- Implement configuration controls for policies, objective weights, search limits, and SA parameters.
+- Integrate scheduling, validation, optimization, and evaluation through application services.
+- Display timetable, cohort/section synchronization, multi-room allocations, room occupancy, validation reports, and objective histories.
+- Surface proposed/enforced policies, referenced-period status, room availability limitations, and policy-unverified results clearly.
+- Implement evaluation charts, algorithm comparison tables, and JSON/CSV downloads.
+- Add integration tests and UI-independent service tests.
 
 ### Deliverable
 
-A complete interactive application.
+A complete interactive application using the core engine.
 
 ### Completion Criteria
 
-Users can execute the supported scheduling workflow without interacting with the command line.
-
-## Phase 8: Final Verification and Documentation
-
-### Tasks
-
-- Run the complete test suite.
-- Test realistic datasets.
-- Test edge cases.
-- Profile algorithm performance.
-- Document algorithm complexity and limitations.
-- Document experimental results.
-- Finalize the README and technical documentation.
-
-### Deliverable
-
-A tested and documented initial release.
+- Users can execute the supported workflow without the command line.
+- UI contains no algorithm or constraint logic.
+- Statuses, policy assumptions, current/best SA costs, and validation results are clearly displayed.
+- Exports work and integration tests pass.
 
 ## 11.2 Development Rules
 
 - Do not implement all phases at once.
 - Do not introduce unnecessary abstractions before their need is established.
-- Test each algorithmic component independently.
+- Test each algorithmic component independently from the UI.
 - Keep the UI separate from the scheduling engine.
+- Keep constraint definitions in one authoritative engine mirrored independently by the validator.
+- Do not hardcode policies or assume fixed section sizes.
 - Record design decisions that affect correctness.
-- Update documentation when approved requirements change.
+- Update documentation only with approved requirement changes.
+- Report unresolved policies honestly rather than inventing rules.

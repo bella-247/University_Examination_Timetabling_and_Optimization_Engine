@@ -4,14 +4,17 @@
 
 Testing must establish that:
 
-- Input data is validated correctly.
-- Conflict relationships are constructed correctly.
-- Scheduling algorithms respect hard constraints.
-- Backtracking restores the correct state.
-- The objective function calculates expected penalties.
-- Simulated Annealing preserves feasibility.
-- Evaluation results are consistent.
-- Exported data is correct.
+- Input data, references, and derived cohort/section/enrollment data are validated structurally and semantically.
+- Proposed cross-cohort enrollment policy violations are classified separately from structural reference errors.
+- Referenced TimePeriod immutability and actual-datetime interval derivation are enforced.
+- Conflict relationships and temporal compatibility information are constructed correctly.
+- All hard constraints H1–H14 are enforced correctly, including actual-datetime temporal rules and room-availability semantics.
+- Room allocation handles single-room and multi-room examinations, shared rooms, usable capacity over actual overlapping intervals, student-level allocations, and missing/unverifiable sharing policy reporting.
+- Backtracking restores all state, including room allocations and occupancy.
+- Soft objectives S1–S5 and objective C(S) calculate expected values.
+- Simulated Annealing preserves feasibility, preserves the best solution, reallocates rooms through the shared allocation engine, and is reproducible with seeds.
+- The independent validator detects deliberately introduced violations without relying on algorithm state, including invalid shared-room allocations and policy-unverified outcomes.
+- Evaluation metrics, statistics, and exported data are consistent and preserve resolved intervals/policy metadata.
 
 A successful execution alone does not establish algorithm correctness.
 
@@ -23,146 +26,272 @@ Use pytest to test individual components.
 
 Test:
 
-- Valid dataset parsing.
-- Missing attributes.
-- Duplicate identifiers.
-- Invalid references.
-- Invalid durations.
-- Invalid room capacities.
-- Invalid timeslot definitions.
-- Invalid enrollment relationships.
+- Valid parsing of departments, sections, students, examinations, rooms, time periods, and timeslots.
+- Missing attributes and invalid types.
+- Duplicate identifiers within entity types and duplicate IDs in list fields.
+- Invalid references (section→department, student→section, student→exam, exam→timeslot, room→timeslot, timeslot→period).
+- Invalid durations, physical capacities, and period times.
+- Cohort derivation from `(department_id, academic_year)`.
+- Students belonging to exactly one section.
+- Section size derivation without hardcoded constants such as 50.
+- Enrollment derivation from student records as the single source of truth.
+- Overlapping timeslot definitions accepted as valid input.
+- Non-contiguous dates accepted.
+- Null versus empty eligibility/availability semantics.
+- Cross-cohort enrollment: a student enrolled in an examination of a different cohort is rejected/reported as a semantic enrollment-policy violation under the proposed policy, not as a structural reference error; an explicitly approved exception configuration is tested if supported.
+- Structural versus semantic validation classification is preserved.
+- Referenced TimePeriod change rejection: modifying a referenced period interval while retaining its ID is rejected; defining a new TimePeriod for a changed interval is accepted.
+- Room availability null/empty/list semantics for scheduling permission.
+- Usable-capacity calculation, including floor rounding and configurable factor.
 
-### Conflict Graph
+Usable capacity examples (default factor 0.5):
+
+| Physical capacity | Usable capacity |
+|---:|---:|
+| 40 | 20 |
+| 60 | 30 |
+| 100 | 50 |
+| 120 | 60 |
+| 200 | 100 |
+
+### Problem Preparation and Conflict Graph
 
 Test:
 
-- Correct vertex count.
-- Correct edge count.
-- Correct edge weights.
-- Correct adjacency relationships.
-- Correct degree calculations.
+- Correct vertex count for logical examinations.
+- Correct edge count and edge weights from shared students.
+- Correct adjacency and degree calculations.
 - Exams without conflicts.
 - Exams sharing multiple students.
+- Cohort and section preparation.
+- Actual timeslot datetime conversion from date and period.
+- Candidate timeslot indexes and temporal compatibility data.
+- Overlapping timeslots represented by actual intervals.
+- Room availability and usable-capacity indexes preserve explicit timeslot permission semantics and actual intervals.
+- Resolved period/timeslot interval metadata is available for export/validation.
+
+### Constraints and Temporal Feasibility
+
+Test each hard constraint H1–H14 separately, including:
+
+- Complete examination assignment and single timeslot per logical examination.
+- Cohort synchronization across multiple sections; all sections of the examination's cohort share one logical examination and timeslot.
+- No overlapping examinations using actual datetimes, including different timeslot IDs with overlapping intervals.
+- Minimum break boundary: exactly 120 minutes accepted; 119 minutes rejected.
+- Examination intervals that partially overlap across different timeslot IDs are detected as overlap where student conflict applies.
+- Break calculation across dates and with differing examination durations.
+- Complete student room coverage and unique student room assignment.
+- Usable capacity checking with aggregated occupancy across multiple exams and sections over actual overlapping intervals.
+- Room sharing permitted by an explicitly configured policy and rejected when the policy denies it; missing/unverifiable policy reported explicitly.
+- Room availability: a room available in an overlapping timeslot is not thereby available for the assigned timeslot; availability for the assigned timeslot covers its period and complete examination interval.
+- Examination eligibility.
+- Duration fitting inside the period.
+- No partial assignment.
+- Valid entity references.
+- Allocation consistency with examination assignment.
+- Occupancy over partially overlapping timeslot intervals and over examinations with different durations.
+
+### Room Allocation Engine
+
+Test:
+
+- Single-room allocation.
+- Multi-room allocation for large enrollment.
+- Every enrolled student allocated exactly once.
+- No student assigned to multiple rooms for the same examination.
+- Multiple sections sharing one room (same logical examination allowed).
+- Different examinations sharing one room simultaneously within usable capacity when an explicitly configured sharing policy allows it.
+- Shared-room policy denial and missing/unverifiable policy reporting; no silent blanket exclusivity substitution.
+- Room availability across overlapping timeslots: explicit assigned-timeslot permission, no transfer from another timeslot, complete examination interval coverage.
+- Room availability and usable capacity limits.
+- Aggregate occupancy across overlapping examination intervals, including partially overlapping intervals and different durations.
+- Deterministic behavior and tie-breaking.
+- Tentative allocation and complete rollback, including shared-room/allocation state.
+- Zero usable capacity room treated as unusable.
+- Allocation failure reasons, including policy-unavailable/unverified.
 
 ### First-Fit
 
 Test:
 
-- First feasible assignment.
-- Examination conflict rejection.
-- Room capacity enforcement.
-- Room availability enforcement.
-- Examination eligibility.
+- First feasible assignment in stable input and chronological timeslot order.
+- Student conflict and minimum-break rejection.
+- Eligibility and duration enforcement.
+- Room capacity and availability enforcement.
+- Multi-room allocation.
 - Greedy failure without backtracking.
+- Failure not reported as `INFEASIBLE`.
 
 ### DSatur
 
 Test:
 
-- Saturation-degree calculation.
+- Saturation-degree calculation using distinct neighboring timeslots, not weight sums.
 - Highest saturation-degree selection.
-- Degree tie-breaking.
-- Identifier tie-breaking.
-- Room-aware assignment.
-- Candidate ordering.
-- Backtracking.
-- State rollback.
-- Search-limit termination.
-- Exhaustive infeasibility reporting.
+- Degree tie-breaking and identifier tie-breaking.
+- Temporal-aware candidate feasibility including two-hour break.
+- Room-aware candidate generation and multi-room allocation.
+- Candidate ordering and determinism.
+- Bounded backtracking and complete state rollback.
+- Search-limit termination (`SEARCH_LIMIT_REACHED`).
+- Exhaustive infeasibility reporting (`INFEASIBLE`).
+- Search-node accounting.
 
-### Objective Function
+### Soft Objectives and Objective Function
 
 Test:
 
-- Consecutive-exam penalties.
-- Excessive-gap penalties.
-- Daily examination-load penalties.
-- Weighted objective cost.
+- Each component S1–S5 independently.
+- Combined weighted cost `C(S) = wf*Cf + wu*Cu + wr*Cr + ws*Cs + wc*Cc`.
+- Configurable weights and thresholds.
+- Deterministic results for identical inputs/configuration.
 - Zero-cost timetable.
-- Configurable thresholds and weights.
+- Fairness behavior for cohorts with differing final examination counts and round-based allocation without absolute-equality assumptions.
+- Room utilization with shared rooms and multiple sections.
+- Fragmentation preference for fewer unnecessary rooms while supporting required multi-room allocation.
+- Student convenience boundaries.
+- Timetable compactness.
+- Hard-constraint violations not included as soft penalties.
 
 ### Simulated Annealing
 
 Test:
 
-- Better candidate acceptance.
-- Worse candidate acceptance probability.
-- Infeasible candidate rejection.
-- Temperature reduction.
-- Single-exam moves.
-- Two-exam swaps.
+- Feasible initial solution required.
+- Timeslot-change moves.
+- Room reallocation moves through the reusable allocation engine.
+- Room-combination moves.
+- Room moves respect availability, aggregate occupancy over overlapping intervals, and the configured sharing policy; missing/unverifiable policy candidates are rejected with explicit reason.
+- Feasible examination swaps.
+- Rejection of infeasible candidates.
+- Acceptance of better candidates.
+- Acceptance probability for worse candidates.
+- Geometric cooling and termination conditions.
 - Best-solution preservation.
 - Reproducibility with identical seeds.
-- Zero-cost initial solution.
-- Termination conditions.
+- Zero-cost initial solution behavior.
+- Optimization history fields.
+- Rollback after rejected candidates leaves state unchanged, including room allocations/occupancy.
 
 ### Independent Validator
 
-Test each hard constraint separately.
+Test each hard constraint separately and timetables containing multiple simultaneous violations.
 
-Also test timetables containing multiple simultaneous violations.
+Test deliberate corruptions including:
 
-The validator must report violations without relying on the algorithm that produced the timetable.
+- Overlapping student examinations with different timeslot IDs.
+- 119-minute break violation.
+- Unscheduled exam or partial allocation.
+- Student in two rooms for one exam or unallocated student.
+- Total occupancy exceeding usable capacity across multiple exams over overlapping/partially overlapping intervals.
+- Shared-room policy violation for different examinations with overlapping intervals.
+- Shared-room policy missing/unverifiable, reported explicitly rather than marked valid; validator detects invalid sharing independently.
+- Room unavailable for assigned timeslot even when available in another overlapping timeslot; availability across overlapping intervals.
+- Examination interval not covered by room availability / duration overflow.
+- Unknown entity references.
+- Room allocation with mismatched examination assignment.
+
+The validator must report violations with affected identifiers and must not rely on algorithm-provided feasibility flags or cached allocator state.
+
+### Evaluation and Export
+
+Test:
+
+- Metric calculations and summary statistics.
+- Repeated-seed aggregation (mean, minimum, maximum, standard deviation, mean time).
+- Correct handling of undefined improvement percentage when initial cost is zero.
+- JSON and CSV export structure and round-trip reload where applicable.
+- Export includes resolved timeslot/period intervals and configuration/policy metadata needed for interpretation and reproducible historical checks.
+- Shared/unverified policy status is preserved in validation and export reports.
 
 ## 9.3 Integration Testing
 
 Integration tests shall verify:
 
-1. JSON loading followed by domain-model construction.
-2. Domain-model construction followed by conflict graph generation.
-3. First-Fit scheduling followed by independent validation.
-4. DSatur scheduling followed by independent validation.
-5. DSatur output followed by Simulated Annealing.
-6. Optimized timetable followed by independent validation.
-7. Evaluation followed by report generation.
-8. Timetable export followed by reload and comparison.
+1. JSON loading followed by domain-model construction and cohort/enrollment derivation.
+2. Problem preparation followed by conflict graph construction.
+3. Conflict graph and temporal preparation followed by First-Fit and independent validation.
+4. DSatur scheduling with room allocation followed by independent validation.
+5. Cohort-synchronized multi-section examination scheduled once with multi-room allocations.
+6. Shared-room scenario with multiple sections/examinations within usable capacity and allowed policy.
+7. DSatur output followed by Simulated Annealing and independent validation.
+8. Optimization failure preserving the existing feasible timetable.
+9. Evaluation and report generation with metrics and objective components.
+10. Timetable export followed by reload and consistency comparison.
+11. Missing room-sharing policy handled explicitly without invented behavior.
 
 ## 9.4 Required Edge Cases
 
-The test suite shall include:
+The test suite shall include the following edge cases:
 
 1. No student conflicts.
 2. All examinations mutually conflicting.
 3. Multiple examinations sharing students.
 4. Different examination durations.
-5. Insufficient room capacity.
+5. Insufficient usable room capacity.
 6. Room unavailable in a required timeslot.
 7. Examination with restricted eligibility.
-8. No feasible room for an examination.
+8. No feasible room allocation for an examination.
 9. More mutually conflicting examinations than usable timeslots.
 10. A valid timetable requiring backtracking.
 11. Search limit reached before a solution is found.
 12. Invalid enrollment references.
-13. Empty input dataset.
-14. Malformed JSON.
-15. Zero-cost initial timetable.
-16. Simulated Annealing rejecting an infeasible candidate.
-17. Simulated Annealing preserving its best solution.
-18. Identical seeds producing reproducible results.
+13. Multiple sections in one cohort requiring one synchronized examination assignment and combined room allocations.
+14. Multiple rooms for one examination with every student in exactly one room.
+15. Multiple sections sharing a room.
+16. Different examinations sharing the same room simultaneously within usable capacity and permitted sharing policy.
+17. Different examinations sharing a room when the separation policy is violated.
+18. Two-hour break boundary: 120 minutes accepted and 119 minutes rejected using actual datetimes.
+19. Overlapping timeslot definitions accepted: different timeslot IDs with overlapping actual intervals rejected as student conflicts; non-contiguous dates accepted.
+20. Student assigned to multiple rooms for one examination rejected.
+21. Unallocated student or partial timetable rejected.
+22. Varying section counts and section sizes, not hardcoded to 50.
+23. Departments with different section counts and multiple cohorts in one dataset.
+24. Room usable capacity floor rounding and zero usable capacity.
+25. Room availability and examination eligibility interaction.
+26. Total shared-room occupancy violation across overlapping intervals.
+27. First-Fit greedy failure not reported as `INFEASIBLE`.
+28. Simulated Annealing with zero-cost initial solution.
+29. Simulated Annealing rejecting infeasible candidates and preserving best solution.
+30. Identical seeds producing reproducible results.
+31. Rollback after backtracking or rejected optimization move leaves no leaked allocation or occupancy state.
+32. Empty or malformed JSON dataset.
+33. Cross-cohort enrollment rejected/reported as a semantic enrollment-policy violation under the proposed policy, distinct from structural errors.
+34. Attempt to change a referenced TimePeriod interval while retaining its ID; new TimePeriod ID accepted; exported schedule preserves resolved intervals.
+35. Room availability across overlapping timeslots: room permitted for TS001 but not TS002 cannot be used for an examination assigned to TS002 merely because the actual intervals overlap.
+36. Partially overlapping examination intervals (including different timeslot IDs and durations) enforce actual-interval student overlap and room occupancy correctly.
+37. Examination intervals sharing a room are aggregated toward usable capacity at actual overlap segments; different examinations sharing a room require configured separation policy.
+38. Shared-room policy denied or missing/unverifiable: allocation rejected or reported unverified, never marked valid; independent validator detects invalid sharing and cannot verify missing policy.
+39. Simulated Annealing room reallocation/room-combination moves use the allocation engine, preserve availability/aggregate occupancy/sharing policy, and roll back cleanly when rejected.
+40. Honest status distinction: First-Fit dead end and DSatur heuristic failure/search-limit exhaustion are reported as non-proof failures (`SEARCH_LIMIT_REACHED` with reason where applicable), while `INFEASIBLE` only follows exhaustive search without a limit or missing-policy block.
 
 ## 9.5 Acceptance Criteria
 
 The initial implementation is accepted when:
 
-- Supported JSON datasets can be loaded.
-- Invalid datasets produce meaningful validation errors.
+- Supported JSON datasets can be loaded and validated with meaningful errors.
+- Cohorts and enrollment mappings are derived correctly, including variable section counts and sizes.
 - Conflict graphs match manually verified examples.
-- First-Fit behaves according to its specification.
-- DSatur correctly calculates saturation degrees and applies tie-breaking.
-- DSatur handles bounded backtracking correctly.
+- Temporal checks use actual datetimes and correctly enforce overlap and two-hour breaks.
+- Room allocation supports single-room and multi-room allocations with exact student coverage.
+- Room availability semantics and actual-interval coverage are enforced, including overlapping timeslots that do not transfer availability.
+- Shared-room occupancy respects usable capacity over actual overlapping intervals and the configured sharing/separation policy without blanket exclusivity; missing/unverifiable policy is reported explicitly.
+- Cross-cohort enrollment policy validation and referenced-TimePeriod immutability are enforced and classified correctly; exports preserve resolved intervals and policy/configuration metadata.
+- First-Fit follows its deterministic greedy specification and never labels failure as `INFEASIBLE`.
+- DSatur correctly selects by saturation degree, applies tie-breaking, explores with bounded backtracking, and restores state.
 - Search exhaustion and search-limit outcomes are distinguished.
-- The objective function matches manually calculated examples.
-- Simulated Annealing does not introduce hard-constraint violations.
-- The independent validator detects deliberately introduced violations.
-- The best feasible SA solution is preserved.
-- Algorithm comparison reports are generated correctly.
-- Results can be displayed and exported.
-- The automated test suite passes.
+- The independent validator detects all deliberately introduced H1–H14 violations.
+- Each soft objective and combined objective matches manually verified examples and configuration.
+- Simulated Annealing preserves feasibility, preserves the best feasible solution, and is reproducible.
+- Algorithm comparison reports and repeated-seed statistics are generated correctly.
+- Results can be displayed, visualized, and exported.
+- The automated unit and integration test suite passes.
 
 ## 9.6 Testing Principles
 
 - Test behavior rather than internal implementation details where practical.
-- Use small hand-verifiable datasets for algorithm correctness.
-- Use larger synthetic datasets for performance testing.
-- Keep algorithm tests independent of the Streamlit interface.
-- Do not weaken tests to accommodate incorrect algorithm behavior.
+- Use small hand-verifiable datasets for correctness.
+- Use larger synthetic datasets for performance and robustness testing.
+- Keep algorithm and constraint tests independent of Streamlit.
+- Do not weaken tests to accommodate incorrect behavior.
+- Explicitly test policy boundaries and unresolved-policy handling.
