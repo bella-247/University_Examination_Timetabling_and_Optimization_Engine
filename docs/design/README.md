@@ -55,7 +55,7 @@ Related project documents:
 - **User interface:** Streamlit
 - **Data models and validation:** Pydantic
 - **Testing:** pytest
-- **Visualization:** Plotly
+- **Visualization:** Apache ECharts via `st.echarts_chart`
 - **Dependency management:** uv
 - **Input:** JSON
 - **Output:** JSON and CSV

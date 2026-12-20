@@ -308,8 +308,16 @@ src/scheduler/
 │   └── configuration.py
 │
 └── ui/
+    ├── calendar_payload.py
+    ├── charts.py
+    ├── formatting.py
     ├── navigation.py
+    ├── state.py
     └── components/
+        ├── metric_card.py
+        ├── page_header.py
+        ├── status_badge.py
+        └── timetable_calendar.py
 ```
 
 This is the agreed architectural organization, not an instruction to force every module to exist before it is needed or to keep empty placeholder modules implemented prematurely. Package initialization files and `ui/components/` contents may be present as repository scaffolding.
@@ -320,13 +328,15 @@ Implemented repository state:
 - The Streamlit application is implemented in `app.py`, `pages/`, and `src/scheduler/ui/` and uses the service layer rather than embedding scheduling logic.
 - The graph metrics module is named `src/scheduler/graph/graph_metric.py` (singular), a non-functional naming difference from the target name `graph_metrics.py`.
 - `data/exporter.py` owns JSON/CSV serialization; `infrastructure/configuration.py` owns technical configuration.
-- `src/scheduler/ui/components/` remains empty scaffolding and contains no runtime dependencies.
+- `src/scheduler/ui/components/` contains shared page headers, metric grids, status badges, and the CCv2 timetable calendar; `calendar_payload.py` and `charts.py` hold pure display-payload/chart helpers.
 
 The Streamlit interface uses the multipage `pages/` convention. Each page implements one screen, while `app.py` remains the thin entry point and uses `ui/navigation.py`. Presentation modules must not contain algorithm logic.
 
 Uploaded datasets are parsed and validated in memory for the active Streamlit session; the application does not persist uploads or server-side scheduling state to disk. Users can download the loaded dataset and generated results.
 
 ## 7.15 UI Requirements and Implemented Coverage
+
+The redesigned interface uses a warm editorial academic-ledger direction: paper/ink surfaces with matching dark mode, Fraunces headings, Instrument Sans body text, JetBrains Mono for dates/times/IDs, restrained icons, muted department colors, and rules/borders instead of card-heavy shadows. `.streamlit/config.toml` owns native app theming; shared components own page headers, metric grids, and status badges, and component-scoped CSS is limited to the timetable calendar. Native Streamlit controls and `st.echarts_chart` are used for interaction and charts.
 
 The Streamlit UI implements the following screens.
 
@@ -343,7 +353,8 @@ Implemented:
 - Structural errors and semantic issue reporting.
 - Statistics for departments, sections, students, examinations, rooms, time periods, timeslots, enrollments, and zero-enrollment examinations.
 - Explicit zero-enrollment examination notice listing affected examination IDs.
-- Entity tables for students, examinations, rooms (including usable capacity and availability windows), timeslots, sections, and departments.
+- Derived membership views selectable between cohort and section membership.
+- Entity tables for students, examinations, rooms (including usable capacity and availability windows), timeslots, sections, and departments, selectable through a resource switcher.
 - Download of the currently loaded dataset JSON.
 
 Dataset contents are held only in Streamlit session state and are not written to `data/uploads/` or any other filesystem location. Implemented derived views show cohort and section membership derived from authoritative section/student records, and referenced TimePeriod status with immutability and resolved intervals. A sample-dataset gallery is deferred.
@@ -360,32 +371,40 @@ Implemented:
 - Simulated Annealing parameters and random seed.
 - Soft-objective weights and thresholds for S1–S5.
 - Saving the configuration validates semantic constraints, builds the scheduling problem, and clears previous session results.
+- Saved-configuration summary with algorithm, Simulated Annealing state, room-sharing policy, capacity factor, and minimum break.
 
-### Results Section
+### Timetable (`pages/3_Results.py`, visible label Timetable)
 
 Implemented:
 
-- Scheduling status distinguishing `SCHEDULED`, `INFEASIBLE`, and `SEARCH_LIMIT_REACHED`, with reason text and reason code.
-- Policy-unverified warnings when room-sharing policy cannot be verified.
-- Explicit zero-enrollment examination notice with affected IDs.
-- Examination counts, objective total, hard violations, policy status, runtime, search effort, SA iterations, and allocation calls.
-- Objective summary showing initial, current SA, best-so-far, and final costs, plus optimization history chart/table when SA runs.
-- Examination timetable table with date and room filters, resolved times, rooms, student counts, and cohort/section context.
-- Selectable timetable groupings by cohort or section (alongside the default ungrouped view), presented through expanders with cohort/section labels.
-- Per-room occupancy timeline over actual intervals with a room filter and warning when peak occupancy exceeds usable capacity; overlapping intervals are not flattened to timeslot IDs.
+- Calendar-first timetable view with a read-only CCv2 component: day columns across configured periods, actual resolved start/end times, examination cards, department colors, academic year, student counts, and room names.
+- Filters for day, department, academic year, section, room, and unscheduled visibility, plus a clear-filters action; options derive from the full dataset and latest schedule.
+- Calendar inspector with hover/focus preview, click or keyboard pinning, `Esc` dismissal, reduced-motion support, an agenda fallback, an unscheduled tray, and explicit unresolved-placement reporting.
+- Room occupancy board for allocated rooms alongside the calendar.
+- Configured run control using the saved algorithm and SA settings; scheduling status, policy status, objective/hard-violation/runtime metrics, and zero-enrollment notices.
+- Read-only schedule table with resolved times, rooms, student counts, and cohort/section context.
 - Independent validation report with violations and affected identifiers.
 - Timetable JSON/CSV, allocations CSV, and evaluation JSON downloads.
+
+### Run metrics (`pages/5_Run_Metrics.py`)
+
+Implemented:
+
+- Latest-run status and policy badges with objective total, hard violations, scheduled count, runtime, search nodes, SA iterations, and allocation calls.
+- Objective component metrics and a Simulated Annealing convergence chart/table when optimization history exists.
+- Room occupancy timeline with room filter and usable-capacity warnings.
+- Independent constraint validation status and violation table, reported separately from solver status.
 
 ### Evaluation Section
 
 Implemented:
 
 - Problem-preparation and conflict-graph statistics plus a conflict-edge table.
-- Algorithm comparison table and charts for objective, runtime, scheduled/unscheduled counts, and room utilization.
-- Repeated Simulated Annealing experiment summary and per-seed table/chart.
+- Algorithm comparison summary table, full-metrics table, and ECharts horizontal bar charts for objective, runtime, scheduled/unscheduled counts, and room utilization.
+- Repeated Simulated Annealing experiment summary, per-seed table, and ECharts per-seed final-objective chart.
 - Evaluation JSON/CSV downloads, including fairness, objective components, room utilization, zero-enrollment count, rooms/timeslots used, student-gap values, and validation status in comparison rows.
 
-A graphical layout of the conflict graph and dedicated charts for every metric are deferred UI enhancements.
+A graphical layout of the conflict graph remains a deferred UI enhancement.
 
 ### Export
 
@@ -395,10 +414,10 @@ Users can export timetable, allocation, and evaluation data in JSON and CSV form
 
 - **Cohort/section membership visibility (implemented):** the Dataset page shows derived `(department_id, academic_year)` cohorts and the sections/students belonging to each without treating cohorts as independently editable entities.
 - **Referenced-period status (implemented):** the Dataset page shows which TimePeriods are referenced by Timeslots, their immutability, and resolved intervals for historical interpretation.
-- **Room occupancy timelines (implemented):** the Results page provides per-room, actual-time occupancy entries (start/end, exam, allocated students, cumulative occupancy) and flags peaks above usable capacity.
-- **Cohort/section-grouped timetable views (implemented):** the Results page provides selectable grouping by cohort or section in addition to date/room filters and explicit cohort/section columns.
-- **Derivation layer:** `services/presentation_service.py` builds these read models without importing Streamlit; `ui/formatting.py` only formats them for display.
-- **Deferred polish:** a sample-dataset gallery, graphical conflict-graph layout, and dedicated charts for every metric remain deferred until core requirements and validation are complete.
+- **Room occupancy timelines (implemented):** the Run metrics page and timetable room board provide per-room, actual-time occupancy entries and usability context; peaks above usable capacity are flagged.
+- **Calendar timetable (implemented):** the Timetable page uses a read-only CCv2 day × period calendar with deterministic colors, filtering, an inspector, an agenda fallback, an unscheduled tray, and component-scoped theme tokens.
+- **Derivation layer:** `services/presentation_service.py` builds calendar/occupancy/membership view models without importing Streamlit; `ui/calendar_payload.py`, `ui/charts.py`, and `ui/formatting.py` prepare display payloads; `ui/components/` owns shared visual elements.
+- **Deferred polish:** a sample-dataset gallery and graphical conflict-graph layout remain deferred until core requirements and validation are complete.
 
 ## 7.16 Future Interface Migration
 

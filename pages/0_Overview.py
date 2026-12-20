@@ -1,5 +1,4 @@
 import sys
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -7,6 +6,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import streamlit as st
 
 from scheduler.services import summarize_dataset
+from scheduler.ui.components.metric_card import MetricSpec, render_metric_grid
+from scheduler.ui.components.page_header import render_page_header
+from scheduler.ui.components.status_badge import render_status_badge
+from scheduler.ui.formatting import scheduling_status_style
 from scheduler.ui.state import (
     get_configuration,
     get_dataset,
@@ -16,8 +19,14 @@ from scheduler.ui.state import (
 
 initialize_state()
 
-st.title("Examination Scheduler")
-st.caption("University examination timetabling and optimization system")
+render_page_header(
+    eyebrow="Workspace",
+    title="Overview",
+    description=(
+        "Readiness, latest results, and the next step for the current "
+        "examination scheduling workspace."
+    ),
+)
 
 dataset = get_dataset()
 configuration = get_configuration()
@@ -32,128 +41,176 @@ scheduled_exams = (
 completion = scheduled_exams / total_exams if total_exams else 0.0
 completion = max(0.0, min(1.0, completion))
 
-st.subheader("System Overview")
-metrics = [
-    ("Total Exams", str(total_exams), "Examinations in loaded dataset"),
-    (
-        "Students",
-        str(summary["students"] if summary else 0),
-        "Registered students",
-    ),
-    (
-        "Available Rooms",
-        str(summary["rooms"] if summary else 0),
-        "Rooms in loaded dataset",
-    ),
-    (
-        "Scheduled Exams",
-        str(scheduled_exams),
-        "Assignments in latest run",
-    ),
-]
-for column, (label, value, description) in zip(st.columns(4), metrics):
-    with column:
-        st.metric(label=label, value=value, help=description, border=True)
+render_metric_grid(
+    [
+        MetricSpec(
+            "Examinations",
+            total_exams,
+            "Examinations in the loaded dataset.",
+        ),
+        MetricSpec(
+            "Students",
+            summary["students"] if summary else 0,
+            "Registered students in the loaded dataset.",
+        ),
+        MetricSpec(
+            "Rooms",
+            summary["rooms"] if summary else 0,
+            "Available rooms in the loaded dataset.",
+        ),
+        MetricSpec(
+            "Scheduled",
+            scheduled_exams,
+            "Examinations placed in the latest run.",
+        ),
+    ]
+)
 
-st.subheader("Scheduling Progress")
-progress_col, percentage_col = st.columns([4, 1], vertical_alignment="center")
-with progress_col:
-    st.progress(completion)
-    if latest_run is None:
-        st.caption("No timetable has been generated yet.")
-    else:
-        st.caption(
-            f"{scheduled_exams} of {total_exams} examinations assigned "
-            f"in the latest run ({latest_run.status.value})."
-        )
-with percentage_col:
-    st.metric("Completion", f"{completion:.0%}", border=True)
+with st.container(border=True):
+    progress_col, percent_col = st.columns(
+        [4, 1],
+        vertical_alignment="center",
+    )
+    with progress_col:
+        st.markdown("**Scheduling progress**")
+        st.progress(completion)
+        if latest_run is not None:
+            st.caption(
+                f"{scheduled_exams} of {total_exams} examinations assigned "
+                f"in the latest run ({latest_run.status.value})."
+            )
+        elif dataset is not None:
+            st.caption(
+                "Dataset loaded. Save a configuration and run the scheduler "
+                "to populate the timetable."
+            )
+        else:
+            st.caption("No dataset loaded yet.")
+    with percent_col:
+        st.metric("Completion", f"{completion:.0%}")
 
-st.subheader("System Activity")
-activity_col, status_col = st.columns(2, gap="large")
+activity_col, readiness_col = st.columns(2, gap="large")
 with activity_col:
-    st.markdown("**Recent Activity**")
+    st.subheader("Latest run", icon=":material/history:")
     if latest_run is None:
         st.info(
             "No scheduling run yet. Load a dataset, save a configuration, "
-            "and run the scheduler to see activity."
+            "and run the scheduler to see results.",
+            title="No run available",
         )
     else:
-        st.write(f"Latest algorithm: **{latest_run.algorithm}**")
-        st.write(f"Status: **{latest_run.status.value}**")
-        st.write(
-            f"Objective total: **{latest_run.evaluation.objective_total:.4f}**"
-        )
-        st.write(
-            f"Runtime: **{latest_run.evaluation.execution_time_seconds:.4f} s**"
-        )
-        if latest_run.reason:
-            st.caption(latest_run.reason)
+        with st.container(border=True):
+            with st.container(horizontal=True):
+                render_status_badge(latest_run.status)
+                render_status_badge(
+                    latest_run.evaluation.policy_status,
+                    kind="policy",
+                )
+            st.write(f"Algorithm: **{latest_run.algorithm}**")
+            st.caption(
+                f"Objective total: "
+                f"{latest_run.evaluation.objective_total:.4f} · "
+                f"Hard violations: "
+                f"{latest_run.evaluation.hard_violation_count} · "
+                f"Runtime: "
+                f"{latest_run.evaluation.execution_time_seconds:.4f} s"
+            )
+            if latest_run.reason:
+                st.caption(latest_run.reason)
+            st.page_link(
+                "pages/3_Results.py",
+                label="Open timetable",
+                icon=":material/calendar_view_week:",
+            )
 
-with status_col:
-    st.markdown("**System Readiness**")
-    status_items = [
-        (
-            "Dataset",
-            "Loaded" if dataset is not None else "Not loaded",
-            "green" if dataset is not None else "gray",
-        ),
-        (
-            "Configuration",
-            "Configured" if configuration is not None else "Not saved",
-            "green" if configuration is not None else "gray",
-        ),
-        (
-            "Scheduling Engine",
-            "Ready" if configuration is not None else "Waiting",
-            "blue" if configuration is not None else "gray",
-        ),
-        (
-            "Results",
-            latest_run.status.value if latest_run is not None else "Not available",
+with readiness_col:
+    st.subheader("Readiness", icon=":material/checklist:")
+    with st.container(border=True):
+        result_style = (
+            scheduling_status_style(latest_run.status)
+            if latest_run is not None
+            else None
+        )
+        readiness_items = [
             (
-                "green"
-                if latest_run is not None and latest_run.status.value == "SCHEDULED"
-                else "orange"
-                if latest_run is not None
-                else "gray"
+                "Dataset",
+                "Loaded" if dataset is not None else "Not loaded",
+                "green" if dataset is not None else "gray",
             ),
-        ),
-    ]
-    for label, status_text, color in status_items:
-        left, right = st.columns([2, 1], vertical_alignment="center")
-        with left:
-            st.write(label)
-        with right:
-            st.badge(status_text, color=color)
+            (
+                "Configuration",
+                "Configured" if configuration is not None else "Not saved",
+                "green" if configuration is not None else "gray",
+            ),
+            (
+                "Scheduling engine",
+                "Ready" if configuration is not None else "Waiting",
+                "blue" if configuration is not None else "gray",
+            ),
+            (
+                "Results",
+                result_style.label if result_style else "Not available",
+                result_style.tone if result_style else "gray",
+            ),
+        ]
+        for label, status_text, tone in readiness_items:
+            label_col, status_col = st.columns(
+                [3, 1],
+                vertical_alignment="center",
+            )
+            with label_col:
+                st.write(label)
+            with status_col:
+                st.badge(status_text, color=tone)
 
-st.subheader("Next Step")
+st.subheader("Next step", icon=":material/arrow_forward:")
 if dataset is None:
-    st.info("Start by loading a JSON dataset or generating a demo dataset.")
-    st.page_link("pages/1_Dataset.py", label="Go to Dataset", icon=":material/database:")
-elif configuration is None or latest_run is None:
-    st.info("Dataset is loaded. Configure parameters and run the scheduler.")
+    st.info(
+        "Start by loading a JSON dataset or generating a demo dataset.",
+        title="Load a dataset",
+    )
+    st.page_link(
+        "pages/1_Dataset.py",
+        label="Go to Dataset",
+        icon=":material/database:",
+    )
+elif configuration is None:
+    st.info(
+        "Dataset loaded. Configure capacity, search, and optimization "
+        "parameters, then run the scheduler.",
+        title="Configure the engine",
+    )
     st.page_link(
         "pages/2_Configuration.py",
         label="Go to Configuration",
         icon=":material/tune:",
     )
+elif latest_run is None:
+    st.info(
+        "Configuration saved. Run the scheduler to generate and validate a "
+        "timetable.",
+        title="Run the scheduler",
+    )
+    st.page_link(
+        "pages/3_Results.py",
+        label="Open Timetable",
+        icon=":material/calendar_view_week:",
+    )
 else:
-    st.success("A scheduling run is available. Inspect the timetable or compare algorithms.")
-    col_a, col_b = st.columns(2)
-    with col_a:
+    st.success(
+        "A validated scheduling run is available to inspect and compare.",
+        title="Ready to review",
+    )
+    action_col, secondary_col = st.columns(2)
+    with action_col:
         st.page_link(
             "pages/3_Results.py",
-            label="View Results",
+            label="Open Timetable",
             icon=":material/calendar_view_week:",
         )
-    with col_b:
+    with secondary_col:
         st.page_link(
             "pages/4_Evaluation.py",
-            label="Open Evaluation",
+            label="Compare algorithms",
             icon=":material/analytics:",
         )
-
-st.caption(
-    f"Examination Scheduler · Overview · {datetime.now().strftime('%d %b %Y')}"
-)

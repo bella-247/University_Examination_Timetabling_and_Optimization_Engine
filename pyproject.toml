@@ -6,9 +6,8 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "pandas>=2.0",
-    "plotly>=5.0",
     "pydantic>=2.0",
-    "streamlit>=1.50",
+    "streamlit>=1.68",
 ]
 
 [dependency-groups]

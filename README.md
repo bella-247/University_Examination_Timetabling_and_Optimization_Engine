@@ -54,7 +54,7 @@ Start with the design documentation index:
 
 ## Technology Stack
 
-Python · Streamlit · Pydantic · pytest · Plotly · uv · JSON/CSV · Git
+Python · Streamlit (Apache ECharts) · Pydantic · pytest · uv · JSON/CSV · Git
 
 The initial design does not require a database or backend API, while keeping the scheduling engine independent of Streamlit for a future React/TypeScript + FastAPI interface.
 
@@ -64,10 +64,10 @@ The application is implemented end to end:
 
 - **Core engine:** Pydantic domain models, JSON dataset loading/validation, synthetic dataset generation, deterministic benchmark and scenario datasets, problem preparation, conflict graph, H1–H14 constraint engine, student-level room allocator, First-Fit, DSatur with bounded backtracking, Simulated Annealing, independent validator with direct H1–H14 coverage, evaluation metrics/fairness, and JSON/CSV export.
 - **Services and configuration:** dataset, scheduling, evaluation, and Streamlit-independent presentation view-model services plus serializable `EngineConfiguration`, room-sharing policy modes, official enrollment policy, and objective settings.
-- **Streamlit UI:** overview, dataset upload/demo generation, configuration, scheduling results with validation/downloads and cohort/section-grouped views, room occupancy timelines, and algorithm comparison/repeated SA experiments in `app.py` and `pages/`.
+- **Streamlit UI:** warm editorial light/dark theme and six screens: Overview, Dataset, Configuration, calendar-first Timetable (file `pages/3_Results.py`), Run metrics, and Evaluation. Includes native filters, a CCv2 timetable calendar/agenda/room board/unscheduled tray, validation and exports, ECharts comparison/convergence charts, and repeated SA experiments.
 - **Benchmarks:** committed `small`/`medium`/`large` and eleven targeted scenario JSON datasets under `data/benchmarks/`, default ten-seed `scheduler.evaluation.benchmarks`/`scenarios` harnesses, and one-group `scheduler.evaluation.sensitivity`; see [`docs/evaluation/benchmarks.md`](docs/evaluation/benchmarks.md) and [`docs/evaluation/sensitivity.md`](docs/evaluation/sensitivity.md).
-- **Verification:** automated unit and integration tests are in `tests/`; run `.venv/bin/python -m pytest -q` (191 passing). Streamlit UI flows were smoke-tested using Streamlit `AppTest`; direct H1–H14 validator, benchmark/scenario/sensitivity, and presentation tests are included.
+- **Verification:** automated unit and integration tests are in `tests/`; run `.venv/bin/python -m pytest -q` (222 passing). Presentation/calendar/chart tests and fresh-import regression coverage are included; UI flows were checked with Streamlit's headless Agent API.
 - **Defaults and assumptions:** usable capacity factor `0.5`; minimum student break `120` minutes; equal soft-objective weights `1.0`; fairness round unit `timeslot`; DSatur search limit `10,000` nodes; application SA default 50,000 maximum iterations, 500 per temperature, cooling `0.95`, seed `0`; benchmark harness SA default 200 maximum iterations, 10 per temperature, cooling `0.9`, seeds `0–9`; synthetic demo defaults generate a small reproducible dataset (the full-size synthetic dataset may be infeasible and slow).
-- **Known limitations:** exact university room-sharing/separation rules and university acceptance of the fairness formula/default objective weights remain unresolved; unconfigured sharing is explicitly reported as unverified; large SA/search limits remain interactive-performance heavy; metadata outside the dataset schema is not supported in dataset JSON; evidence is limited to synthetic datasets/scenarios and a finite one-group sensitivity study; a sample-dataset gallery, graphical conflict-graph layout, and dedicated per-metric charts are deferred.
+- **Known limitations:** exact university room-sharing/separation rules and university acceptance of the fairness formula/default objective weights remain unresolved; unconfigured sharing is explicitly reported as unverified; large SA/search limits remain interactive-performance heavy; metadata outside the dataset schema is not supported in dataset JSON; evidence is limited to synthetic datasets/scenarios and a finite one-group sensitivity study; a sample-dataset gallery and graphical conflict-graph layout remain deferred.
 
 See [`docs/design/12-risks-limitations-and-future-work.md`](docs/design/12-risks-limitations-and-future-work.md) for unresolved policy decisions and future work.

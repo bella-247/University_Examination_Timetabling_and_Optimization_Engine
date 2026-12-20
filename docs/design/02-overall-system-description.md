@@ -49,7 +49,7 @@ The application should not require users to understand graph theory or optimizat
 | UI framework | Streamlit |
 | Data validation | Pydantic |
 | Testing | pytest |
-| Visualization | Plotly |
+| Visualization | Apache ECharts via `st.echarts_chart` |
 | Data analysis | pandas and NumPy where useful |
 | Dependency management | uv |
 | Input format | JSON |

@@ -8,23 +8,34 @@ import streamlit as st
 from pydantic import ValidationError
 
 from scheduler.services import DatasetService
+from scheduler.ui.components.metric_card import MetricSpec, render_metric_grid
+from scheduler.ui.components.page_header import render_page_header
 from scheduler.ui.formatting import (
     cohort_membership_dataframe,
     section_membership_dataframe,
     time_period_status_dataframe,
 )
-from scheduler.ui.state import get_configuration, get_dataset, set_dataset
-
-st.title("Dataset")
-st.caption(
-    "Load, inspect, and validate the academic data required by the "
-    "examination scheduling engine."
+from scheduler.ui.state import (
+    get_configuration,
+    get_dataset,
+    initialize_state,
+    set_dataset,
 )
-st.divider()
+
+initialize_state()
+
+render_page_header(
+    eyebrow="Workspace",
+    title="Dataset",
+    description=(
+        "Load, inspect, and validate the academic data required by the "
+        "examination scheduling engine."
+    ),
+)
 
 dataset = get_dataset()
 
-st.subheader("Import Dataset")
+st.subheader("Import dataset")
 st.caption(
     "Upload the complete dataset as a JSON document. CSV uploads are not "
     "supported because the dataset contains several related entities."
@@ -33,10 +44,15 @@ uploaded_file = st.file_uploader(
     "Choose a JSON dataset file",
     type=["json"],
     help="Supported format: JSON matching the dataset schema.",
+    key="dataset_upload_file",
 )
 if uploaded_file is not None:
     st.caption(f"Selected file: {uploaded_file.name}")
-    if st.button("Validate and load uploaded dataset", type="primary"):
+    if st.button(
+        "Validate and load uploaded dataset",
+        type="primary",
+        key="dataset_load_upload",
+    ):
         try:
             loaded_dataset = DatasetService.load_bytes(
                 uploaded_file.getvalue(),
@@ -56,8 +72,7 @@ if uploaded_file is not None:
         except (ValueError, TypeError) as error:
             st.error(f"Unable to load dataset: {error}")
 
-st.write("")
-st.subheader("Generate Demo Dataset")
+st.subheader("Generate demo dataset")
 st.caption(
     "Create a reproducible small synthetic dataset to explore the workflow."
 )
@@ -65,7 +80,12 @@ with st.container(border=True):
     col1, col2, col3 = st.columns(3)
     with col1:
         department_count = st.number_input(
-            "Departments", min_value=1, max_value=10, value=2, step=1
+            "Departments",
+            min_value=1,
+            max_value=10,
+            value=2,
+            step=1,
+            key="dataset_demo_departments",
         )
         sections_per_department = st.number_input(
             "Sections per department",
@@ -73,6 +93,7 @@ with st.container(border=True):
             max_value=10,
             value=2,
             step=1,
+            key="dataset_demo_sections_per_department",
         )
         students_per_section = st.number_input(
             "Students per section",
@@ -80,6 +101,7 @@ with st.container(border=True):
             max_value=200,
             value=10,
             step=1,
+            key="dataset_demo_students_per_section",
         )
     with col2:
         examinations_per_department = st.number_input(
@@ -88,20 +110,39 @@ with st.container(border=True):
             max_value=20,
             value=2,
             step=1,
+            key="dataset_demo_examinations_per_department",
         )
         room_count = st.number_input(
-            "Rooms", min_value=1, max_value=50, value=3, step=1
+            "Rooms",
+            min_value=1,
+            max_value=50,
+            value=3,
+            step=1,
+            key="dataset_demo_rooms",
         )
         scheduling_days = st.number_input(
-            "Scheduling days", min_value=1, max_value=30, value=3, step=1
+            "Scheduling days",
+            min_value=1,
+            max_value=30,
+            value=3,
+            step=1,
+            key="dataset_demo_scheduling_days",
         )
     with col3:
         seed = st.number_input(
-            "Random seed", min_value=0, max_value=2_147_483_647, value=7, step=1
+            "Random seed",
+            min_value=0,
+            max_value=2_147_483_647,
+            value=7,
+            step=1,
+            key="dataset_demo_seed",
         )
         st.write("")
         st.write("")
-        if st.button("Generate and load demo dataset"):
+        if st.button(
+            "Generate and load demo dataset",
+            key="dataset_generate_demo",
+        ):
             try:
                 demo_dataset = DatasetService.create_synthetic(
                     department_count=int(department_count),
@@ -121,48 +162,31 @@ with st.container(border=True):
                 st.error(f"Unable to generate demo dataset: {error}")
 
 if dataset is None:
-    st.write("")
     st.info(
         "No dataset is loaded yet. Upload a JSON dataset or generate a demo "
-        "dataset above."
+        "dataset above.",
+        title="No dataset loaded",
     )
-    st.divider()
-    st.caption("Examination Scheduler · Dataset Management")
     st.stop()
 
-st.write("")
-st.subheader("Dataset Overview")
+st.subheader("Dataset overview", icon=":material/analytics:")
 summary = DatasetService.summarize(dataset)
 configuration = get_configuration()
 capacity_factor = (
     configuration.capacity_factor if configuration is not None else 0.5
 )
-metric_columns = st.columns(4)
-for column, (label, value) in zip(
-    metric_columns,
+render_metric_grid(
     [
-        ("Departments", summary["departments"]),
-        ("Sections", summary["sections"]),
-        ("Students", summary["students"]),
-        ("Examinations", summary["examinations"]),
-    ],
-):
-    with column:
-        with st.container(border=True):
-            st.metric(label, value)
-metric_columns = st.columns(4)
-for column, (label, value) in zip(
-    metric_columns,
-    [
-        ("Rooms", summary["rooms"]),
-        ("Time periods", summary["time_periods"]),
-        ("Timeslots", summary["timeslots"]),
-        ("Enrollments", summary["enrollments"]),
-    ],
-):
-    with column:
-        with st.container(border=True):
-            st.metric(label, value)
+        MetricSpec("Departments", summary["departments"]),
+        MetricSpec("Sections", summary["sections"]),
+        MetricSpec("Students", summary["students"]),
+        MetricSpec("Examinations", summary["examinations"]),
+        MetricSpec("Rooms", summary["rooms"]),
+        MetricSpec("Time periods", summary["time_periods"]),
+        MetricSpec("Timeslots", summary["timeslots"]),
+        MetricSpec("Enrollments", summary["enrollments"]),
+    ]
+)
 
 enrolled_exam_ids = {
     exam_id
@@ -179,7 +203,8 @@ if zero_enrollment_exam_ids:
         "Examinations with no enrolled students remain schedulable with "
         "empty room allocations: "
         + ", ".join(zero_enrollment_exam_ids)
-        + "."
+        + ".",
+        title="Zero-enrollment examinations",
     )
 
 semantic_issues = DatasetService.semantic_issues(
@@ -189,7 +214,8 @@ semantic_issues = DatasetService.semantic_issues(
 if semantic_issues:
     st.warning(
         f"Dataset loaded structurally, but {len(semantic_issues)} semantic "
-        "issue(s) require attention before scheduling."
+        "issue(s) require attention before scheduling.",
+        title="Semantic validation issues",
     )
     st.dataframe(
         pd.DataFrame(
@@ -204,39 +230,65 @@ if semantic_issues:
         ),
         width="stretch",
         hide_index=True,
+        alt="Dataset semantic validation issues with code, message, and "
+        "affected entities.",
     )
 else:
-    st.success("Structural and semantic validation passed.")
+    st.success(
+        "Structural and semantic validation passed.",
+        title="Validation passed",
+    )
 
 st.download_button(
-    "Download Dataset JSON",
+    "Download dataset JSON",
     data=dataset.model_dump_json(indent=2).encode("utf-8"),
     file_name="dataset.json",
     mime="application/json",
+    key="dataset_download_json",
 )
 
-st.write("")
-st.subheader("Derived Cohorts and Sections")
+st.subheader("Derived cohorts and sections")
 st.caption(
     "Cohorts are derived from the tuple (department_id, academic_year). "
     "They are read-only membership views, not independently editable "
     "entities, and sections/students remain the source of truth."
 )
-with st.expander("Derived Cohort Membership", expanded=True):
+membership_view = (
+    st.segmented_control(
+        "Membership view",
+        ["Cohort membership", "Section membership"],
+        default="Cohort membership",
+        key="dataset_membership_view",
+        label_visibility="collapsed",
+    )
+    or "Cohort membership"
+)
+if membership_view == "Cohort membership":
     cohort_df = cohort_membership_dataframe(dataset)
     if cohort_df.empty:
         st.info("No cohorts are derived from the current dataset.")
     else:
-        st.dataframe(cohort_df, width="stretch", hide_index=True)
-with st.expander("Section Membership"):
+        st.dataframe(
+            cohort_df,
+            width="stretch",
+            hide_index=True,
+            alt="Derived cohort membership with department, academic year, "
+            "sections, students, and examinations.",
+        )
+else:
     section_df = section_membership_dataframe(dataset)
     if section_df.empty:
         st.info("No sections are present in the current dataset.")
     else:
-        st.dataframe(section_df, width="stretch", hide_index=True)
+        st.dataframe(
+            section_df,
+            width="stretch",
+            hide_index=True,
+            alt="Section membership with department, academic year, students, "
+            "and examinations.",
+        )
 
-st.write("")
-st.subheader("Referenced Time Periods")
+st.subheader("Referenced time periods")
 st.caption(
     "A period referenced by at least one timeslot is shown as immutable; "
     "resolved intervals provide the actual dated start/end window used by "
@@ -246,10 +298,15 @@ period_status_df = time_period_status_dataframe(dataset)
 if period_status_df.empty:
     st.info("No time periods are present in the current dataset.")
 else:
-    st.dataframe(period_status_df, width="stretch", hide_index=True)
+    st.dataframe(
+        period_status_df,
+        width="stretch",
+        hide_index=True,
+        alt="Referenced time periods with immutability status, resolved "
+        "interval counts, and earliest and latest resolved bounds.",
+    )
 
-st.write("")
-st.subheader("Dataset Contents")
+st.subheader("Dataset contents", icon=":material/table_view:")
 periods = {period.id: period for period in dataset.time_periods}
 resources = {
     "Students": pd.DataFrame(
@@ -291,7 +348,9 @@ resources = {
                 "Room ID": item.id,
                 "Room name": item.name,
                 "Physical capacity": item.physical_capacity,
-                "Usable capacity": int(item.physical_capacity * capacity_factor),
+                "Usable capacity": int(
+                    item.physical_capacity * capacity_factor
+                ),
                 "Availability": (
                     "Unrestricted"
                     if item.available_intervals is None
@@ -352,19 +411,19 @@ resources = {
         ]
     ),
 }
-selected_resource = st.segmented_control(
-    "Select resource",
-    options=list(resources.keys()),
-    default="Students",
+selected_resource = (
+    st.segmented_control(
+        "Select resource",
+        options=list(resources.keys()),
+        default="Students",
+        key="dataset_resource_view",
+        label_visibility="collapsed",
+    )
+    or "Students"
 )
-if selected_resource:
-    with st.container(border=True):
-        st.markdown(f"**{selected_resource}**")
-        st.dataframe(
-            resources[selected_resource],
-            width="stretch",
-            hide_index=True,
-        )
-
-st.divider()
-st.caption("Examination Scheduler · Dataset Management")
+st.dataframe(
+    resources[selected_resource],
+    width="stretch",
+    hide_index=True,
+    alt=f"{selected_resource} records in the loaded dataset.",
+)

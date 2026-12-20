@@ -3,6 +3,7 @@ from datetime import date, time
 import pytest
 
 from scheduler.algorithms import run_dsatur
+from scheduler.domain.enums import SchedulingStatus
 from scheduler.domain.models import (
     Department,
     Examination,
@@ -14,6 +15,7 @@ from scheduler.domain.models import (
 )
 from scheduler.domain.dataset import Dataset
 from scheduler.domain.timetable import RoomAllocation, Timetable
+from scheduler.optimization.simulated_annealing import OptimizationHistoryEntry
 from scheduler.preparation import build_scheduling_problem
 from scheduler.services.presentation_service import (
     build_cohort_membership_views,
@@ -21,16 +23,26 @@ from scheduler.services.presentation_service import (
     build_room_occupancy_timeline,
     build_section_membership_views,
     build_time_period_status_views,
+    build_timetable_calendar_view,
     build_timetable_groupings,
 )
 from scheduler.ui.formatting import (
     cohort_membership_dataframe,
+    optimization_history_dataframe,
+    policy_status_style,
     room_occupancy_dataframe,
+    scheduling_status_style,
     section_membership_dataframe,
     time_period_status_dataframe,
     timetable_dataframe,
 )
-from tests.helpers import basic_problem
+from tests.helpers import (
+    basic_problem,
+    exam,
+    make_dataset,
+    room,
+    student,
+)
 
 
 def membership_problem():
@@ -289,3 +301,248 @@ def test_timetable_groupings_and_enriched_dataframe():
     frame = timetable_dataframe(basic, result.timetable)
     assert list(frame["Cohort"]) == ["D1 / Year 1", "D1 / Year 1"]
     assert list(frame["Sections"]) == ["S1", "S1"]
+
+
+def test_calendar_view_contains_all_configured_dates_periods_and_events():
+    dataset = make_dataset(
+        examinations=[exam("EX1"), exam("EX4")],
+        rooms=[room("R1", 20)],
+        students=[
+            student("ST1", ["EX1"]),
+            student("ST2", ["EX1"]),
+        ],
+        periods=[
+            TimePeriod(
+                id="P1",
+                name="Morning",
+                start_time=time(9, 0),
+                end_time=time(12, 0),
+            ),
+            TimePeriod(
+                id="P2",
+                name="Afternoon",
+                start_time=time(13, 0),
+                end_time=time(16, 0),
+            ),
+            TimePeriod(
+                id="P3",
+                name="Evening",
+                start_time=time(17, 0),
+                end_time=time(19, 0),
+            ),
+        ],
+        timeslots=[
+            Timeslot(id="TS1", date=date(2027, 1, 10), period_id="P1"),
+            Timeslot(id="TS2", date=date(2027, 1, 10), period_id="P2"),
+            Timeslot(id="TS3", date=date(2027, 1, 11), period_id="P1"),
+        ],
+    )
+    problem = build_scheduling_problem(dataset)
+    timetable = Timetable(
+        assignments={"EX1": "TS1"},
+        allocations={
+            "EX1": (
+                RoomAllocation(room_id="R1", student_ids=("ST1", "ST2")),
+            )
+        },
+    )
+    view = build_timetable_calendar_view(problem, timetable)
+
+    assert view.dates == (date(2027, 1, 10), date(2027, 1, 11))
+    assert [period.period_id for period in view.periods] == ["P1", "P2", "P3"]
+    assert [option.value for option in view.department_options] == ["D1"]
+    assert view.department_options[0].label == "D1 · Department 1"
+    assert view.academic_years == (1,)
+    assert [option.label for option in view.section_options] == ["S1 · Section 1"]
+    assert [option.label for option in view.room_options] == ["R1 · Room R1"]
+
+    assert len(view.events) == 1
+    event = view.events[0]
+    assert event.examination_id == "EX1"
+    assert event.department_name == "Department 1"
+    assert event.cohort_label == "D1 / Year 1"
+    assert event.section_ids == ("S1",)
+    assert event.student_count == 2
+    assert event.scheduled
+    assert not event.zero_enrollment
+    assert event.date == date(2027, 1, 10)
+    assert event.period_id == "P1"
+    assert event.period_name == "Morning"
+    assert event.start_at.isoformat() == "2027-01-10T09:00:00"
+    assert event.end_at.isoformat() == "2027-01-10T11:00:00"
+    assert event.duration_minutes == 120
+    assert event.rooms[0].room_name == "Room R1"
+    assert event.rooms[0].student_count == 2
+
+    assert len(view.unscheduled) == 1
+    unscheduled = view.unscheduled[0]
+    assert unscheduled.examination_id == "EX4"
+    assert not unscheduled.scheduled
+    assert unscheduled.zero_enrollment
+    assert unscheduled.student_count == 0
+    assert unscheduled.start_at is None
+    assert view.room_entries[0].examination_id == "EX1"
+
+
+def test_calendar_period_rows_preserve_overlapping_windows():
+    dataset = make_dataset(
+        examinations=[exam("EX1")],
+        rooms=[room("R1", 20)],
+        students=[student("ST1", ["EX1"])],
+        periods=[
+            TimePeriod(
+                id="P1",
+                name="Morning",
+                start_time=time(9, 0),
+                end_time=time(12, 0),
+            ),
+            TimePeriod(
+                id="P2",
+                name="Late Morning",
+                start_time=time(11, 0),
+                end_time=time(13, 0),
+            ),
+            TimePeriod(
+                id="P3",
+                name="Afternoon",
+                start_time=time(14, 0),
+                end_time=time(16, 0),
+            ),
+        ],
+        timeslots=[
+            Timeslot(id="TS1", date=date(2027, 1, 10), period_id="P1"),
+            Timeslot(id="TS2", date=date(2027, 1, 11), period_id="P2"),
+        ],
+    )
+    problem = build_scheduling_problem(dataset)
+    view = build_timetable_calendar_view(problem, Timetable())
+    rows = {period.period_id: period for period in view.periods}
+
+    assert list(rows) == ["P1", "P2", "P3"]
+    assert rows["P1"].start_time == "09:00"
+    assert rows["P1"].end_time == "12:00"
+    assert rows["P1"].overlapping_period_ids == ("P2",)
+    assert rows["P2"].overlapping_period_ids == ("P1",)
+    assert rows["P3"].overlapping_period_ids == ()
+
+
+def test_room_occupancy_peak_is_scoped_to_room_and_date():
+    dataset = make_dataset(
+        examinations=[exam("EX1"), exam("EX2")],
+        rooms=[room("R1", 10)],
+        students=[
+            student(f"ST{index}", ["EX1"])
+            for index in range(1, 8)
+        ]
+        + [
+            student("ST8", ["EX2"]),
+            student("ST9", ["EX2"]),
+        ],
+    )
+    problem = build_scheduling_problem(dataset, capacity_factor=0.5)
+    timetable = Timetable(
+        assignments={"EX1": "TS1", "EX2": "TS3"},
+        allocations={
+            "EX1": (
+                RoomAllocation(
+                    room_id="R1",
+                    student_ids=tuple(f"ST{index}" for index in range(1, 8)),
+                ),
+            ),
+            "EX2": (
+                RoomAllocation(room_id="R1", student_ids=("ST8", "ST9")),
+            ),
+        },
+    )
+    timeline = build_room_occupancy_timeline(problem, timetable)
+    by_exam = {entry.examination_id: entry for entry in timeline}
+
+    assert by_exam["EX1"].date == date(2027, 1, 10)
+    assert by_exam["EX1"].room_peak_students == 7
+    assert by_exam["EX1"].usable_capacity == 5
+    assert not by_exam["EX1"].within_usable_capacity
+    assert by_exam["EX2"].date == date(2027, 1, 11)
+    assert by_exam["EX2"].room_peak_students == 2
+    assert by_exam["EX2"].usable_capacity == 5
+    assert by_exam["EX2"].within_usable_capacity
+
+
+@pytest.mark.parametrize(
+    ("status", "label", "tone"),
+    [
+        (SchedulingStatus.SCHEDULED, "Scheduled", "green"),
+        (SchedulingStatus.INFEASIBLE, "Infeasible", "red"),
+        (SchedulingStatus.HEURISTIC_FAILURE, "Heuristic failure", "red"),
+        (SchedulingStatus.SEARCH_LIMIT_REACHED, "Search limit reached", "orange"),
+        (SchedulingStatus.POLICY_UNVERIFIED, "Policy unverified", "orange"),
+        (SchedulingStatus.INVALID_INPUT, "Invalid input", "red"),
+        (SchedulingStatus.ERROR, "Error", "red"),
+        ("FUTURE_STATUS", "Future Status", "gray"),
+    ],
+)
+def test_scheduling_status_style_maps_every_status(status, label, tone):
+    style = scheduling_status_style(status)
+    assert style.label == label
+    assert style.tone == tone
+
+
+@pytest.mark.parametrize(
+    ("status", "label", "tone"),
+    [
+        ("ALLOWED", "Allowed", "green"),
+        ("VERIFIED", "Verified", "green"),
+        ("UNVERIFIED", "Unverified", "orange"),
+        ("UNVERIFIABLE", "Unverifiable", "orange"),
+        ("DENIED", "Denied", "red"),
+        ("NOT_REQUIRED", "Not required", "gray"),
+        ("FUTURE", "Future", "gray"),
+    ],
+)
+def test_policy_status_style_maps_every_status(status, label, tone):
+    style = policy_status_style(status)
+    assert style.label == label
+    assert style.tone == tone
+
+
+def test_optimization_history_dataframe_handles_missing_and_present_history():
+    empty = optimization_history_dataframe(None)
+    assert empty.empty
+    assert list(empty.columns) == [
+        "Iteration",
+        "Current Cost",
+        "Best-so-far Cost",
+        "Temperature",
+        "Event",
+        "Move Type",
+        "Accepted Moves",
+        "Rejected Infeasible",
+    ]
+
+    result = type(
+        "Optimization",
+        (),
+        {
+            "history": (
+                OptimizationHistoryEntry(
+                    iteration=1,
+                    current_cost=10.0,
+                    best_cost=9.5,
+                    temperature=5.0,
+                    accepted=True,
+                    rejected_infeasible=False,
+                    event="ACCEPTED",
+                    move_type="SHIFT",
+                    accepted_moves=1,
+                    rejected_infeasible_candidates=2,
+                ),
+            )
+        },
+    )()
+    frame = optimization_history_dataframe(result)
+    assert list(frame["Iteration"]) == [1]
+    assert list(frame["Current Cost"]) == [10.0]
+    assert list(frame["Best-so-far Cost"]) == [9.5]
+    assert list(frame["Event"]) == ["ACCEPTED"]
+    assert list(frame["Move Type"]) == ["SHIFT"]
+    assert list(frame["Accepted Moves"]) == [1]
+    assert list(frame["Rejected Infeasible"]) == [2]

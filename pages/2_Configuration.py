@@ -15,23 +15,36 @@ from scheduler.infrastructure import (
 )
 from scheduler.optimization import SimulatedAnnealingConfig
 from scheduler.optimization.objective import ObjectiveConfig, ObjectiveWeights
+from scheduler.ui.components.page_header import render_page_header
 from scheduler.ui.state import (
     get_configuration,
     get_dataset,
+    initialize_state,
     save_configuration,
 )
 
-st.title("Configuration")
-st.caption(
-    "Define hard-constraint settings, room-sharing policy, objective weights, "
-    "and algorithm parameters before generating a timetable."
+initialize_state()
+
+render_page_header(
+    eyebrow="Workspace",
+    title="Configuration",
+    description=(
+        "Define hard-constraint settings, room-sharing policy, objective "
+        "weights, and algorithm parameters before generating a timetable."
+    ),
 )
-st.divider()
 
 dataset = get_dataset()
 if dataset is None:
-    st.warning("Load a dataset before configuring the scheduler.")
-    st.page_link("pages/1_Dataset.py", label="Go to Dataset")
+    st.warning(
+        "Load a dataset before configuring the scheduler.",
+        title="Dataset required",
+    )
+    st.page_link(
+        "pages/1_Dataset.py",
+        label="Go to Dataset",
+        icon=":material/database:",
+    )
     st.stop()
 
 existing = get_configuration()
@@ -46,7 +59,7 @@ else:
     else:
         algorithm_index = 1
 
-st.subheader("Scheduling Algorithm")
+st.subheader("Scheduling algorithm", icon=":material/tune:")
 algorithm_label = st.selectbox(
     "Algorithm",
     options=algorithm_labels,
@@ -80,35 +93,32 @@ with st.container(border=True):
         "exhaustive search without a missing-policy block."
     )
 
-st.write("")
-st.subheader("Hard Constraints and Capacity")
-with st.container(border=True):
-    col1, col2 = st.columns(2)
-    with col1:
-        capacity_factor = st.number_input(
-            "Capacity factor",
-            min_value=0.05,
-            max_value=1.0,
-            value=float(existing.capacity_factor if existing else 0.5),
-            step=0.05,
-            format="%.2f",
-            help=(
-                "Usable capacity is floor(physical_capacity * factor), "
-                "aggregated across overlapping room usage."
-            ),
-        )
-    with col2:
-        min_break_minutes = st.number_input(
-            "Minimum student break (minutes)",
-            min_value=0,
-            max_value=480,
-            value=int(existing.min_break_minutes if existing else 120),
-            step=15,
-            help="Minimum gap between a student's consecutive examinations.",
-        )
+st.subheader("Hard constraints and capacity")
+col1, col2 = st.columns(2, gap="large")
+with col1:
+    capacity_factor = st.number_input(
+        "Capacity factor",
+        min_value=0.05,
+        max_value=1.0,
+        value=float(existing.capacity_factor if existing else 0.5),
+        step=0.05,
+        format="%.2f",
+        help=(
+            "Usable capacity is floor(physical_capacity * factor), "
+            "aggregated across overlapping room usage."
+        ),
+    )
+with col2:
+    min_break_minutes = st.number_input(
+        "Minimum student break (minutes)",
+        min_value=0,
+        max_value=480,
+        value=int(existing.min_break_minutes if existing else 120),
+        step=15,
+        help="Minimum gap between a student's consecutive examinations.",
+    )
 
-st.write("")
-st.subheader("Room-Sharing Policy")
+st.subheader("Room-sharing policy")
 st.caption(
     "The university's physical separation policy is not assumed. If it is "
     "unconfigured, sharing a room between different examinations is reported "
@@ -148,16 +158,15 @@ st.caption(
     "Selecting a policy records a user-provided configuration choice; it does "
     "not claim independent university approval."
 )
-
 st.info(
-    "Enrollment policy: cross-cohort enrollment is rejected. A student may "
-    "be enrolled only in examinations whose cohort (department, academic "
-    "year) matches the student's section-derived cohort. Mismatches are "
-    "reported as semantic enrollment-policy violations."
+    "Cross-cohort enrollment is rejected. A student may be enrolled only in "
+    "examinations whose cohort (department, academic year) matches the "
+    "student's section-derived cohort. Mismatches are reported as semantic "
+    "enrollment-policy violations.",
+    title="Enrollment policy",
 )
 
-st.write("")
-st.subheader("Algorithm Parameters")
+st.subheader("Algorithm parameters")
 dsatur_max_search_nodes = st.number_input(
     "DSatur maximum search nodes",
     min_value=1,
@@ -168,14 +177,13 @@ dsatur_max_search_nodes = st.number_input(
     step=100,
     help="Bounded search limit; reaching it yields SEARCH_LIMIT_REACHED.",
 )
-
 sa_defaults = (
     existing.sa_config
     if existing is not None
     else SimulatedAnnealingConfig()
 )
 with st.container(border=True):
-    st.markdown("**Simulated Annealing Parameters**")
+    st.markdown("**Simulated Annealing parameters**")
     st.caption(
         "Engine defaults: initial temperature 100, minimum 0.1, cooling 0.95, "
         "500 iterations per temperature, 50,000 maximum iterations, seed 0. "
@@ -230,8 +238,7 @@ with st.container(border=True):
             step=1,
         )
 
-st.write("")
-st.subheader("Soft Objective Weights")
+st.subheader("Soft objective weights")
 st.caption(
     "Weights apply to the five normalized soft objective components; lower "
     "weighted total cost is better."
@@ -263,7 +270,7 @@ for column, (name, label, value) in zip(
             step=0.1,
         )
 with st.expander("Objective thresholds"):
-    col1, col2 = st.columns(2)
+    col1, col2 = st.columns(2, gap="large")
     with col1:
         fairness_round_unit = st.selectbox(
             "Fairness round unit",
@@ -322,8 +329,12 @@ with st.expander("Objective thresholds"):
             step=0.1,
         )
 
-st.write("")
-if st.button("Save configuration and build problem", type="primary"):
+if st.button(
+    "Save configuration and build problem",
+    type="primary",
+    icon=":material/save:",
+    key="configuration_save",
+):
     try:
         allowed_pairs: list[tuple[str, str]] = []
         if selected_mode is RoomSharingPolicyMode.ALLOWED_PAIRS:
@@ -402,38 +413,61 @@ if st.button("Save configuration and build problem", type="primary"):
         save_configuration(configuration, problem)
         st.success(
             "Configuration saved and scheduling problem built. Previous run "
-            "results were cleared."
+            "results were cleared.",
+            title="Configuration saved",
         )
     except SemanticValidationError as error:
-        st.error("Semantic validation failed; configuration was not saved.")
+        st.error(
+            "Semantic validation failed; configuration was not saved.",
+            title="Semantic validation failed",
+        )
         for issue in error.issues:
             st.write(f"- **{issue.code}**: {issue.message}")
     except (ValidationError, ValueError) as error:
-        st.error(f"Configuration is invalid: {error}")
+        st.error(
+            f"Configuration is invalid: {error}",
+            title="Invalid configuration",
+        )
 
 saved = get_configuration()
 if saved is not None:
-    st.write("")
+    st.subheader("Saved configuration", icon=":material/history:")
     with st.container(border=True):
-        st.markdown("**Saved Configuration**")
         metadata = saved.to_dict()
-        st.write(f"Algorithm: **{saved.algorithm}**")
-        st.write(
-            "Simulated Annealing: "
-            f"**{'Enabled' if saved.enable_simulated_annealing else 'Disabled'}**"
+        policy_name = metadata["room_sharing"]["policy_name"]
+        policy_label = (
+            str(policy_name).replace("_", " ").capitalize()
+            if policy_name
+            else "Unconfigured"
         )
-        st.write(
-            "Room-sharing policy: "
-            f"**{metadata['room_sharing']['policy_name']}**"
-        )
-        st.write(
+        with st.container(horizontal=True):
+            st.badge(saved.algorithm, color="blue")
+            st.badge(
+                (
+                    "Simulated Annealing enabled"
+                    if saved.enable_simulated_annealing
+                    else "Simulated Annealing disabled"
+                ),
+                color="green" if saved.enable_simulated_annealing else "gray",
+            )
+            st.badge(
+                policy_label,
+                color=(
+                    "gray"
+                    if saved.room_sharing.mode
+                    is RoomSharingPolicyMode.UNCONFIGURED
+                    else "orange"
+                ),
+            )
+        st.caption(
             f"Capacity factor: **{saved.capacity_factor}** · "
             f"Minimum break: **{saved.min_break_minutes} minutes**"
         )
         st.caption(
             "Results are stored only for this running Streamlit session."
         )
-        st.page_link("pages/3_Results.py", label="Go to Results")
-
-st.divider()
-st.caption("Examination Scheduler · Scheduling Configuration")
+        st.page_link(
+            "pages/3_Results.py",
+            label="Open Timetable",
+            icon=":material/calendar_view_week:",
+        )

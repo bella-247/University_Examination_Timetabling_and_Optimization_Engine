@@ -1,13 +1,14 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from itertools import combinations
 from types import MappingProxyType
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
 
 from scheduler.domain.dataset import Dataset
-from scheduler.preparation.enrollment_index import (
-    EnrollmentIndex,
-    build_enrollment_index,
-)
+
+if TYPE_CHECKING:
+    from scheduler.preparation.enrollment_index import EnrollmentIndex
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,14 @@ def build_conflict_graph(
     dataset: Dataset,
     enrollment_index: EnrollmentIndex | None = None,
 ) -> ConflictGraph:
-    index = enrollment_index or build_enrollment_index(dataset)
+    if enrollment_index is None:
+        from scheduler.preparation.enrollment_index import (
+            build_enrollment_index,
+        )
+
+        index = build_enrollment_index(dataset)
+    else:
+        index = enrollment_index
     exam_ids = tuple(examination.id for examination in dataset.examinations)
     exam_id_set = set(exam_ids)
     weights: dict[tuple[str, str], int] = {}

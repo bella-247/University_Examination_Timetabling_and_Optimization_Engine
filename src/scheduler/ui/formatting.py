@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable
@@ -14,6 +15,87 @@ from scheduler.services.presentation_service import (
     build_time_period_status_views,
     examination_cohort_label,
 )
+
+
+@dataclass(frozen=True)
+class StatusStyle:
+    label: str
+    tone: str
+
+
+_SCHEDULING_STATUS_STYLES = {
+    "SCHEDULED": ("Scheduled", "green"),
+    "INFEASIBLE": ("Infeasible", "red"),
+    "HEURISTIC_FAILURE": ("Heuristic failure", "red"),
+    "SEARCH_LIMIT_REACHED": ("Search limit reached", "orange"),
+    "POLICY_UNVERIFIED": ("Policy unverified", "orange"),
+    "INVALID_INPUT": ("Invalid input", "red"),
+    "ERROR": ("Error", "red"),
+}
+
+_POLICY_STATUS_STYLES = {
+    "ALLOWED": ("Allowed", "green"),
+    "VERIFIED": ("Verified", "green"),
+    "UNVERIFIED": ("Unverified", "orange"),
+    "UNVERIFIABLE": ("Unverifiable", "orange"),
+    "DENIED": ("Denied", "red"),
+    "NOT_REQUIRED": ("Not required", "gray"),
+}
+
+
+def _status_code(status: Any) -> str:
+    code = getattr(status, "value", status)
+    return str(code).strip() if code is not None else ""
+
+
+def scheduling_status_style(status: Any) -> StatusStyle:
+    code = _status_code(status)
+    label, tone = _SCHEDULING_STATUS_STYLES.get(
+        code.upper(),
+        (code.replace("_", " ").title() or "Unknown", "gray"),
+    )
+    return StatusStyle(label=label, tone=tone)
+
+
+def policy_status_style(status: Any) -> StatusStyle:
+    code = _status_code(status)
+    label, tone = _POLICY_STATUS_STYLES.get(
+        code.upper(),
+        (code.replace("_", " ").title() or "Unknown", "gray"),
+    )
+    return StatusStyle(label=label, tone=tone)
+
+
+def optimization_history_dataframe(optimization_result: Any) -> pd.DataFrame:
+    columns = [
+        "Iteration",
+        "Current Cost",
+        "Best-so-far Cost",
+        "Temperature",
+        "Event",
+        "Move Type",
+        "Accepted Moves",
+        "Rejected Infeasible",
+    ]
+    history = getattr(optimization_result, "history", ()) or ()
+    if not history:
+        return pd.DataFrame(columns=columns)
+    return pd.DataFrame(
+        [
+            {
+                "Iteration": entry.iteration,
+                "Current Cost": entry.current_cost,
+                "Best-so-far Cost": entry.best_cost,
+                "Temperature": entry.temperature,
+                "Event": entry.event,
+                "Move Type": entry.move_type or "",
+                "Accepted Moves": entry.accepted_moves,
+                "Rejected Infeasible": entry.rejected_infeasible_candidates,
+            }
+            for entry in history
+        ],
+        columns=columns,
+    )
 
 
 def bytes_from_exporter(
