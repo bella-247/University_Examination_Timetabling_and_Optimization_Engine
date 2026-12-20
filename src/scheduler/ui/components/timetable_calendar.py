@@ -17,30 +17,35 @@ _CALENDAR_HTML = """
     <div class="tt-summary">
       <p class="tt-kicker">Schedule at a glance</p>
       <p class="tt-summary-line" data-role="summary">Preparing the timetable.</p>
+      <p class="tt-summary-hint">Hover or focus a card to preview details; select a card to pin it.</p>
     </div>
-    <div class="tt-viewswitch" role="group" aria-label="Timetable view">
-      <button type="button" data-view="calendar" aria-pressed="true">Calendar</button>
-      <button type="button" data-view="agenda" aria-pressed="false">Agenda</button>
-      <button type="button" data-view="rooms" aria-pressed="false">Room board</button>
+    <div class="tt-viewswitch" role="tablist" aria-label="Timetable visualizations">
+      <button type="button" role="tab" id="tt-tab-calendar" data-view="calendar" aria-controls="tt-panel-calendar" aria-selected="true" tabindex="0">Calendar</button>
+      <button type="button" role="tab" id="tt-tab-timeline" data-view="timeline" aria-controls="tt-panel-timeline" aria-selected="false" tabindex="-1">Timeline</button>
+      <button type="button" role="tab" id="tt-tab-loadmap" data-view="loadmap" aria-controls="tt-panel-loadmap" aria-selected="false" tabindex="-1">Load map</button>
+      <button type="button" role="tab" id="tt-tab-agenda" data-view="agenda" aria-controls="tt-panel-agenda" aria-selected="false" tabindex="-1">Agenda</button>
+      <button type="button" role="tab" id="tt-tab-rooms" data-view="rooms" aria-controls="tt-panel-rooms" aria-selected="false" tabindex="-1">Room board</button>
     </div>
   </div>
-  <section class="tt-inspector" aria-live="polite" aria-atomic="true">
-    <div class="tt-inspector-empty" data-role="inspector-empty">
-      <p class="tt-inspector-label">Examination brief</p>
-      <p class="tt-inspector-hint">Hover or focus a card to preview. Select a card to pin it. Press Esc to clear.</p>
-    </div>
-    <div class="tt-inspector-content" data-role="inspector-content" hidden></div>
-  </section>
-  <div class="tt-panel" data-panel="calendar">
+  <aside class="tt-inspector" data-role="inspector" aria-label="Examination preview" aria-live="polite" aria-atomic="true" hidden>
+    <div class="tt-inspector-content" data-role="inspector-content"></div>
+  </aside>
+  <div class="tt-panel" id="tt-panel-calendar" data-panel="calendar" role="tabpanel" aria-labelledby="tt-tab-calendar" tabindex="0">
     <div class="tt-calendar-scroll">
       <table class="tt-calendar" data-role="calendar" aria-label="Examination timetable by date and period"></table>
     </div>
     <p class="tt-footnote" data-role="calendar-note"></p>
   </div>
-  <div class="tt-panel" data-panel="agenda" hidden>
+  <div class="tt-panel" id="tt-panel-timeline" data-panel="timeline" role="tabpanel" aria-labelledby="tt-tab-timeline" tabindex="0" hidden>
+    <div class="tt-timeline" data-role="timeline"></div>
+  </div>
+  <div class="tt-panel" id="tt-panel-loadmap" data-panel="loadmap" role="tabpanel" aria-labelledby="tt-tab-loadmap" tabindex="0" hidden>
+    <div class="tt-loadmap" data-role="loadmap"></div>
+  </div>
+  <div class="tt-panel" id="tt-panel-agenda" data-panel="agenda" role="tabpanel" aria-labelledby="tt-tab-agenda" tabindex="0" hidden>
     <div class="tt-agenda" data-role="agenda"></div>
   </div>
-  <div class="tt-panel" data-panel="rooms" hidden>
+  <div class="tt-panel" id="tt-panel-rooms" data-panel="rooms" role="tabpanel" aria-labelledby="tt-tab-rooms" tabindex="0" hidden>
     <div class="tt-roomboard" data-role="roomboard"></div>
   </div>
   <section class="tt-unscheduled" data-role="unscheduled-wrap" hidden>
@@ -67,6 +72,7 @@ _CALENDAR_CSS = """
 }
 
 .tt-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -101,16 +107,37 @@ _CALENDAR_CSS = """
   line-height: 1.45;
 }
 
+.tt-summary-hint {
+  margin: 3px 0 0;
+  max-width: 68ch;
+  font-size: 11px;
+  line-height: 1.45;
+  opacity: 0.58;
+}
+
+.tt-summary {
+  min-width: 0;
+}
+
 .tt-viewswitch {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
+  max-width: 100%;
   padding: 3px;
   border: 1px solid var(--st-border-color);
   border-radius: 999px;
   background: var(--st-secondary-background-color);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tt-viewswitch::-webkit-scrollbar {
+  display: none;
 }
 
 .tt-viewswitch button {
+  flex: 0 0 auto;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -120,6 +147,7 @@ _CALENDAR_CSS = """
   font-size: 12px;
   font-weight: 600;
   padding: 6px 11px;
+  white-space: nowrap;
   transition: background 120ms ease, color 120ms ease;
 }
 
@@ -140,36 +168,44 @@ _CALENDAR_CSS = """
 }
 
 .tt-inspector {
-  min-height: 86px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  width: 340px;
+  max-width: calc(100% - 16px);
+  max-height: min(440px, calc(100vh - 32px));
+  overflow-y: auto;
   padding: 14px 16px;
   border: 1px solid var(--st-border-color);
   border-left: 3px solid var(--st-primary-color);
   border-radius: var(--st-base-radius);
   background: var(--st-secondary-background-color);
+  box-shadow:
+    0 14px 32px color-mix(in srgb, #000 16%, transparent),
+    0 2px 6px color-mix(in srgb, #000 8%, transparent);
+  pointer-events: none;
+  animation: tt-inspector-in 120ms ease-out;
 }
 
-.tt-inspector-empty {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  justify-content: center;
-  min-height: 54px;
+.tt-inspector[hidden],
+.tt-inspector-content[hidden] {
+  display: none;
 }
 
-.tt-inspector-label {
-  margin: 0;
-  font-family: var(--st-heading-font);
-  font-size: 1.05rem;
-  font-weight: 600;
-  line-height: 1.25;
+.tt-inspector.is-pinned {
+  pointer-events: auto;
 }
 
-.tt-inspector-hint {
-  margin: 0;
-  max-width: 64ch;
-  font-size: 12.5px;
-  line-height: 1.5;
-  opacity: 0.68;
+@keyframes tt-inspector-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .tt-inspector-content {
@@ -573,6 +609,233 @@ _CALENDAR_CSS = """
   margin-top: 9px;
 }
 
+.tt-timeline,
+.tt-loadmap {
+  overflow-x: auto;
+  border: 1px solid var(--st-border-color);
+  border-radius: var(--st-base-radius);
+  background: var(--st-background-color);
+}
+
+.tt-timeline {
+  padding: 12px 14px 14px;
+}
+
+.tt-timeline-canvas {
+  min-width: 720px;
+}
+
+.tt-timeline-axis {
+  position: relative;
+  height: 24px;
+  border-bottom: 1px solid var(--st-border-color);
+}
+
+.tt-timeline-tick {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  font-family: var(--st-code-font);
+  font-size: 10px;
+  line-height: 1.2;
+  opacity: 0.62;
+  white-space: nowrap;
+}
+
+.tt-timeline-tick:first-child {
+  transform: none;
+}
+
+.tt-timeline-tick:last-child {
+  transform: translateX(-100%);
+}
+
+.tt-timeline-day {
+  padding-top: 12px;
+}
+
+.tt-timeline-day + .tt-timeline-day {
+  margin-top: 12px;
+  border-top: 1px solid var(--st-border-color);
+  padding-top: 14px;
+}
+
+.tt-timeline-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.tt-timeline-day-title {
+  margin: 0;
+  font-family: var(--st-heading-font);
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.tt-timeline-day-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.tt-timeline-track {
+  position: relative;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--st-secondary-background-color) 52%, var(--st-background-color));
+}
+
+.tt-timeline-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--st-border-color);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.tt-card-timeline {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 104px;
+  margin: 0;
+  overflow: hidden;
+  padding: 6px 8px 6px 9px;
+  border-left-width: 3px;
+  border-radius: 8px;
+}
+
+.tt-card-timeline:hover,
+.tt-card-timeline.is-pinned {
+  z-index: 3;
+}
+
+.tt-card-timeline .tt-card-title {
+  overflow: hidden;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-card-timeline .tt-card-time {
+  font-family: var(--st-code-font);
+  font-size: 10px;
+}
+
+.tt-card-timeline .tt-card-meta {
+  font-size: 10px;
+}
+
+.tt-loadmap {
+  padding: 12px;
+}
+
+.tt-loadmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  opacity: 0.68;
+}
+
+.tt-load-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 8px;
+  border: 1px solid var(--st-border-color);
+  border-radius: 2px;
+}
+
+.tt-load-swatch.is-low {
+  background: var(--st-background-color);
+}
+
+.tt-load-swatch.is-high {
+  background: color-mix(in srgb, var(--st-primary-color) 38%, var(--st-background-color));
+}
+
+.tt-load-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.tt-load-table thead th {
+  border-bottom: 1px solid var(--st-border-color);
+  background: var(--st-secondary-background-color);
+  color: var(--st-text-color);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.35;
+  padding: 8px 10px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.tt-load-table thead th:first-child {
+  width: 138px;
+  border-right: 1px solid var(--st-border-color);
+}
+
+.tt-load-table tbody th {
+  border-top: 1px solid var(--st-border-color);
+  border-right: 1px solid var(--st-border-color);
+  background: var(--st-background-color);
+  padding: 9px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.tt-load-table tbody td {
+  border-top: 1px solid var(--st-border-color);
+  border-left: 1px solid var(--st-border-color);
+  background: color-mix(in srgb, var(--st-primary-color) var(--tt-heat, 0%), var(--st-background-color));
+  padding: 9px 10px;
+  vertical-align: top;
+}
+
+.tt-heat-count {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.tt-heat-students {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  opacity: 0.68;
+}
+
+.tt-heat-empty {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.22;
+}
+
+.tt-load-note {
+  margin: 9px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  opacity: 0.58;
+}
+
 .tt-room-table th,
 .tt-room-table td {
   padding: 9px 10px;
@@ -696,6 +959,10 @@ _CALENDAR_CSS = """
     gap: 12px;
   }
 
+  .tt-viewswitch {
+    width: 100%;
+  }
+
   .tt-viewswitch button[data-view="calendar"] {
     display: none;
   }
@@ -717,6 +984,10 @@ _CALENDAR_CSS = """
   .tt-card,
   .tt-viewswitch button {
     transition: none;
+  }
+
+  .tt-inspector {
+    animation: none;
   }
 }
 """
@@ -783,12 +1054,14 @@ export default function (component) {
   const summaryEl = shell.querySelector('[data-role="summary"]');
   const calendarEl = shell.querySelector('[data-role="calendar"]');
   const calendarNote = shell.querySelector('[data-role="calendar-note"]');
+  const timelineEl = shell.querySelector('[data-role="timeline"]');
+  const loadmapEl = shell.querySelector('[data-role="loadmap"]');
   const agendaEl = shell.querySelector('[data-role="agenda"]');
   const roomboardEl = shell.querySelector('[data-role="roomboard"]');
   const unscheduledWrap = shell.querySelector('[data-role="unscheduled-wrap"]');
   const unscheduledEl = shell.querySelector('[data-role="unscheduled"]');
   const unscheduledCount = shell.querySelector('[data-role="unscheduled-count"]');
-  const inspectorEmpty = shell.querySelector('[data-role="inspector-empty"]');
+  const inspector = shell.querySelector('[data-role="inspector"]');
   const inspectorContent = shell.querySelector('[data-role="inspector-content"]');
   const viewButtons = Array.from(shell.querySelectorAll("[data-view]"));
   const panels = Array.from(shell.querySelectorAll("[data-panel]"));
@@ -796,6 +1069,10 @@ export default function (component) {
   let activeView = "calendar";
   let pinnedId = null;
   let hoveredId = null;
+  let pinnedAnchor = null;
+  let hoveredAnchor = null;
+  let activeAnchor = null;
+  let inspectorKey = "";
 
   const media = window.matchMedia("(max-width: 780px)");
   const isNarrow = () => media.matches;
@@ -835,53 +1112,143 @@ export default function (component) {
     }
   }
 
-  function preview(eventId) {
+  function preview(eventId, card) {
     hoveredId = eventId ? String(eventId) : null;
-    showInspector(pinnedId || hoveredId);
+    hoveredAnchor = card || null;
+    showInspector(
+      pinnedId || hoveredId,
+      pinnedId ? pinnedAnchor : hoveredAnchor,
+    );
   }
 
   function clearPreview(eventId) {
-    if (hoveredId === String(eventId)) hoveredId = null;
-    showInspector(pinnedId || hoveredId);
+    if (hoveredId === String(eventId)) {
+      hoveredId = null;
+      hoveredAnchor = null;
+    }
+    showInspector(
+      pinnedId || hoveredId,
+      pinnedId ? pinnedAnchor : hoveredAnchor,
+    );
   }
 
-  function togglePinned(eventId) {
+  function togglePinned(eventId, card) {
     const nextId = String(eventId);
-    pinnedId = pinnedId === nextId ? null : nextId;
+    if (pinnedId === nextId) {
+      pinnedId = null;
+      pinnedAnchor = null;
+    } else {
+      pinnedId = nextId;
+      pinnedAnchor = card || null;
+    }
     syncPinned();
-    showInspector(pinnedId || hoveredId);
+    showInspector(
+      pinnedId || hoveredId,
+      pinnedId ? pinnedAnchor : hoveredAnchor,
+    );
+  }
+
+  function resetInspectorState() {
+    pinnedId = null;
+    hoveredId = null;
+    pinnedAnchor = null;
+    hoveredAnchor = null;
+    syncPinned();
+    showInspector(null, null);
   }
 
   function createCard(event, variant) {
-    const card = makeElement(
-      "button",
-      variant === "agenda" ? "tt-card tt-card-agenda" : "tt-card",
-    );
+    const variantClass =
+      variant === "agenda"
+        ? " tt-card-agenda"
+        : variant === "timeline"
+          ? " tt-card-timeline"
+          : "";
+    const card = makeElement("button", `tt-card${variantClass}`);
     card.type = "button";
     card.dataset.examId = String(event.id);
     card.setAttribute("aria-pressed", "false");
     card.setAttribute("aria-label", eventAriaLabel(event));
     card.style.borderLeftColor = departmentColor(event.department_color_index);
 
-    card.append(
-      makeElement("span", "tt-card-title", event.name),
-      makeElement("span", "tt-card-time", timeRange(event)),
-      makeElement(
-        "span",
-        "tt-card-meta",
-        `${event.department_id} · ${event.student_count} ${
-          event.student_count === 1 ? "student" : "students"
-        }`,
-      ),
-      makeElement("span", "tt-card-meta", event.room_summary),
-    );
+    if (variant === "timeline") {
+      card.append(
+        makeElement("span", "tt-card-title", event.name),
+        makeElement("span", "tt-card-time", timeRange(event)),
+        makeElement("span", "tt-card-meta", event.room_summary),
+      );
+    } else {
+      card.append(
+        makeElement("span", "tt-card-title", event.name),
+        makeElement("span", "tt-card-time", timeRange(event)),
+        makeElement(
+          "span",
+          "tt-card-meta",
+          `${event.department_id} · ${event.student_count} ${
+            event.student_count === 1 ? "student" : "students"
+          }`,
+        ),
+        makeElement("span", "tt-card-meta", event.room_summary),
+      );
+    }
 
-    card.onclick = () => togglePinned(event.id);
-    card.onmouseenter = () => preview(event.id);
+    card.onclick = () => togglePinned(event.id, card);
+    card.onmouseenter = () => preview(event.id, card);
     card.onmouseleave = () => clearPreview(event.id);
-    card.onfocus = () => preview(event.id);
+    card.onfocus = () => preview(event.id, card);
     card.onblur = () => clearPreview(event.id);
     return card;
+  }
+
+  function clamp(value, minimum, maximum) {
+    return Math.max(minimum, Math.min(value, maximum));
+  }
+
+  function positionInspector() {
+    if (inspector.hidden || !activeAnchor) return;
+    const anchorRect = activeAnchor.getBoundingClientRect();
+    if (!anchorRect.width && !anchorRect.height) {
+      inspector.hidden = true;
+      return;
+    }
+    const shellRect = shell.getBoundingClientRect();
+    const width = inspector.offsetWidth;
+    const height = inspector.offsetHeight;
+    const margin = 8;
+    const gap = 10;
+    const anchorLeft = anchorRect.left - shellRect.left;
+    const anchorRight = anchorRect.right - shellRect.left;
+    const anchorTop = anchorRect.top - shellRect.top;
+    const anchorBottom = anchorRect.bottom - shellRect.top;
+    const maxLeft = Math.max(margin, shellRect.width - width - margin);
+    const minTop = margin - shellRect.top;
+    const maxTop = Math.max(minTop, window.innerHeight - height - margin - shellRect.top);
+
+    let left = anchorRight + gap;
+    let top = anchorTop;
+    let placedBeside = left <= maxLeft;
+    if (!placedBeside) {
+      const opposite = anchorLeft - width - gap;
+      if (opposite >= margin) {
+        left = opposite;
+        placedBeside = true;
+      }
+    }
+    if (!placedBeside) {
+      left = clamp(anchorLeft, margin, maxLeft);
+      const belowTop = anchorBottom + gap;
+      const aboveTop = anchorTop - height - gap;
+      if (belowTop + height <= shellRect.height - margin) {
+        top = belowTop;
+      } else if (aboveTop >= margin) {
+        top = aboveTop;
+      } else {
+        top = belowTop;
+      }
+    }
+
+    inspector.style.left = `${Math.round(clamp(left, margin, maxLeft))}px`;
+    inspector.style.top = `${Math.round(clamp(top, minTop, maxTop))}px`;
   }
 
   function addDetail(list, label, value) {
@@ -893,17 +1260,26 @@ export default function (component) {
     list.append(wrapper);
   }
 
-  function showInspector(eventId) {
+  function showInspector(eventId, anchor) {
     const event = eventId ? eventById.get(String(eventId)) : null;
     if (!event) {
-      inspectorEmpty.hidden = false;
-      inspectorContent.hidden = true;
+      activeAnchor = null;
+      inspectorKey = "";
+      inspector.hidden = true;
+      inspector.classList.remove("is-pinned");
       inspectorContent.replaceChildren();
       return;
     }
 
-    inspectorEmpty.hidden = true;
-    inspectorContent.hidden = false;
+    activeAnchor = anchor || null;
+    inspector.hidden = false;
+    inspector.classList.toggle("is-pinned", Boolean(pinnedId));
+    const nextKey = `${String(event.id)}|${pinnedId ? "pinned" : "hover"}`;
+    if (inspectorKey === nextKey) {
+      positionInspector();
+      return;
+    }
+    inspectorKey = nextKey;
     inspectorContent.replaceChildren();
 
     const top = makeElement("div", "tt-inspector-top");
@@ -926,8 +1302,9 @@ export default function (component) {
       clear.setAttribute("aria-label", "Clear pinned examination");
       clear.onclick = () => {
         pinnedId = null;
+        pinnedAnchor = null;
         syncPinned();
-        showInspector(hoveredId);
+        showInspector(hoveredId, hoveredAnchor);
       };
       actions.append(clear);
       top.append(actions);
@@ -991,6 +1368,7 @@ export default function (component) {
       );
     }
     inspectorContent.append(roomsBlock);
+    positionInspector();
   }
 
   function renderSummary() {
@@ -1172,6 +1550,274 @@ export default function (component) {
     }
   }
 
+  function parseClock(value) {
+    if (typeof value !== "string") return null;
+    const match = /^([0-9]{1,2}):([0-9]{2})$/.exec(value.trim());
+    if (!match) return null;
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours < 0 || hours > 24 || minutes < 0 || minutes > 59) return null;
+    if (hours === 24 && minutes !== 0) return null;
+    return hours * 60 + minutes;
+  }
+
+  function timeLabel(totalMinutes) {
+    const value = Math.max(0, Math.min(1440, Math.round(totalMinutes)));
+    const hours = Math.floor(value / 60);
+    const minutes = value % 60;
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  }
+
+  function timedPlacement(event) {
+    if (event.placement !== "scheduled" || !event.date) return null;
+    const start = parseClock(event.start);
+    if (start === null) return null;
+    let end = parseClock(event.end);
+    if (end === null || end <= start) {
+      const duration = Number(event.duration_minutes);
+      const span = Number.isFinite(duration) && duration > 0 ? duration : 30;
+      end = Math.min(1440, start + span);
+    }
+    if (end <= start) return null;
+    return { event, start, end };
+  }
+
+  function renderTimeline() {
+    timelineEl.replaceChildren();
+    const byDate = new Map();
+    let earliest = Infinity;
+    let latest = -Infinity;
+    for (const event of events) {
+      const timed = timedPlacement(event);
+      if (!timed) continue;
+      if (!byDate.has(event.date)) byDate.set(event.date, []);
+      byDate.get(event.date).push(timed);
+      earliest = Math.min(earliest, timed.start);
+      latest = Math.max(latest, timed.end);
+    }
+    if (!Number.isFinite(earliest) || !Number.isFinite(latest) || latest <= earliest) {
+      appendEmptyState(
+        timelineEl,
+        "No timed examinations",
+        "Scheduled examinations with resolved start and end times appear on the timeline.",
+      );
+      return;
+    }
+
+    const rawSpan = latest - earliest;
+    const step =
+      rawSpan <= 240 ? 30 : rawSpan <= 480 ? 60 : rawSpan <= 720 ? 120 : 180;
+    const axisStart = Math.max(0, Math.floor(earliest / step) * step);
+    const axisEnd = Math.min(1440, Math.ceil(latest / step) * step);
+    const span = Math.max(step, axisEnd - axisStart);
+
+    const canvas = makeElement("div", "tt-timeline-canvas");
+    const axis = makeElement("div", "tt-timeline-axis");
+    axis.setAttribute("aria-hidden", "true");
+    const ticks = [];
+    for (let minute = axisStart; minute <= axisEnd; minute += step) {
+      const pct = clamp(((minute - axisStart) / span) * 100, 0, 100);
+      const tick = makeElement("span", "tt-timeline-tick", timeLabel(minute));
+      tick.style.left = `${pct}%`;
+      axis.append(tick);
+      ticks.push(pct);
+    }
+    canvas.append(axis);
+
+    const laneHeight = 68;
+    const barHeight = 58;
+    const trackPad = 10;
+    for (const item of dates) {
+      const dayItems = byDate.get(item.iso);
+      if (!dayItems || !dayItems.length) continue;
+      const ordered = [...dayItems].sort(
+        (first, second) =>
+          first.start - second.start ||
+          first.end - second.end ||
+          String(first.event.id).localeCompare(String(second.event.id)),
+      );
+      const laneEnds = [];
+      const placed = [];
+      for (const timed of ordered) {
+        let lane = laneEnds.findIndex((end) => end <= timed.start);
+        if (lane === -1) {
+          lane = laneEnds.length;
+          laneEnds.push(0);
+        }
+        laneEnds[lane] = timed.end;
+        placed.push({ ...timed, lane });
+      }
+
+      const section = makeElement("section", "tt-timeline-day");
+      const heading = makeElement("div", "tt-timeline-day-head");
+      heading.append(
+        makeElement("h4", "tt-timeline-day-title", item.full),
+        makeElement(
+          "span",
+          "tt-timeline-day-count",
+          `${ordered.length} ${
+            ordered.length === 1 ? "examination" : "examinations"
+          }`,
+        ),
+      );
+      const track = makeElement("div", "tt-timeline-track");
+      track.setAttribute("role", "group");
+      track.setAttribute("aria-label", `${item.full} examination timeline`);
+      track.style.minHeight = `${laneEnds.length * laneHeight + 10}px`;
+      for (const pct of ticks) {
+        const line = makeElement("span", "tt-timeline-gridline");
+        line.style.left = `${pct}%`;
+        line.setAttribute("aria-hidden", "true");
+        track.append(line);
+      }
+      for (const timed of placed) {
+        const card = createCard(timed.event, "timeline");
+        const left = clamp(
+          ((timed.start - axisStart) / span) * 100,
+          0,
+          100,
+        );
+        const width = clamp(
+          ((timed.end - timed.start) / span) * 100,
+          4,
+          100 - left,
+        );
+        card.style.left = `${left}%`;
+        card.style.width = `${width}%`;
+        card.style.top = `${trackPad + timed.lane * laneHeight}px`;
+        card.title = `${timeRange(timed.event)} · ${timed.event.name}`;
+        track.append(card);
+      }
+      section.append(heading, track);
+      canvas.append(section);
+    }
+    timelineEl.append(canvas);
+  }
+
+  function renderLoadMap() {
+    loadmapEl.replaceChildren();
+    if (!dates.length || !periods.length) {
+      appendEmptyState(
+        loadmapEl,
+        "No load map scaffold",
+        "Configure at least one time period and one timeslot to draw the load map.",
+      );
+      return;
+    }
+
+    const counts = new Map();
+    let maxStudents = 0;
+    for (const event of events) {
+      if (event.placement !== "scheduled" || !event.date || !event.period_id) {
+        continue;
+      }
+      const key = `${event.date}|${event.period_id}`;
+      const current = counts.get(key) || { exams: 0, students: 0, names: [] };
+      current.exams += 1;
+      current.students += Math.max(0, Number(event.student_count) || 0);
+      current.names.push(event.name);
+      counts.set(key, current);
+      maxStudents = Math.max(maxStudents, current.students);
+    }
+    if (!counts.size) {
+      appendEmptyState(
+        loadmapEl,
+        "No placed examinations",
+        "The active filters leave no placed examinations to map.",
+      );
+      return;
+    }
+
+    const legend = makeElement("div", "tt-loadmap-legend");
+    legend.append(
+      makeElement("span", "tt-load-swatch is-low"),
+      makeElement("span", null, "Lower student load"),
+      makeElement("span", "tt-load-swatch is-high"),
+      makeElement("span", null, "Higher student load"),
+    );
+
+    const table = makeElement("table", "tt-load-table");
+    table.setAttribute("aria-label", "Examination and student load by date and period");
+    const head = makeElement("thead");
+    const headRow = makeElement("tr");
+    const corner = makeElement("th", null, "Period");
+    corner.scope = "col";
+    headRow.append(corner);
+    for (const item of dates) {
+      const header = makeElement("th");
+      header.scope = "col";
+      header.append(
+        makeElement("span", "tt-date-weekday", item.weekday),
+        makeElement("span", "tt-date-month", `${item.day} ${item.month}`),
+      );
+      headRow.append(header);
+    }
+    head.append(headRow);
+
+    const body = makeElement("tbody");
+    for (const period of periods) {
+      const row = makeElement("tr");
+      const periodHead = makeElement("th");
+      periodHead.scope = "row";
+      periodHead.append(
+        makeElement("span", "tt-period-name", period.name),
+        makeElement(
+          "span",
+          "tt-period-time",
+          `${period.start}–${period.end}`,
+        ),
+      );
+      row.append(periodHead);
+      for (const item of dates) {
+        const cell = makeElement("td", "tt-heat-cell");
+        const current = counts.get(`${item.iso}|${period.id}`);
+        if (!current) {
+          cell.append(makeElement("span", "tt-heat-empty", "—"));
+          cell.title = `${item.full} · ${period.name}: no scheduled examinations`;
+        } else {
+          const intensity =
+            maxStudents > 0
+              ? 6 + (current.students / maxStudents) * 32
+              : 6;
+          cell.style.setProperty("--tt-heat", `${intensity.toFixed(1)}%`);
+          cell.append(
+            makeElement(
+              "span",
+              "tt-heat-count",
+              `${current.exams} ${current.exams === 1 ? "exam" : "exams"}`,
+            ),
+            makeElement(
+              "span",
+              "tt-heat-students",
+              `${current.students} ${
+                current.students === 1 ? "student" : "students"
+              }`,
+            ),
+          );
+          cell.title =
+            `${item.full} · ${period.name} ${period.start}–${period.end}: ` +
+            `${current.exams} ${
+              current.exams === 1 ? "examination" : "examinations"
+            }, ${current.students} ${
+              current.students === 1 ? "student" : "students"
+            }. ${current.names.join(", ")}`;
+        }
+        row.append(cell);
+      }
+      body.append(row);
+    }
+    table.append(head, body);
+
+    const note = makeElement(
+      "p",
+      "tt-load-note",
+      `Cells count scheduled examinations and students in each configured day × period slot. Peak slot load: ${maxStudents} ${
+        maxStudents === 1 ? "student" : "students"
+      }.`,
+    );
+    loadmapEl.append(legend, table, note);
+  }
+
   function renderRoomBoard() {
     roomboardEl.replaceChildren();
     if (!roomEntries.length) {
@@ -1284,22 +1930,53 @@ export default function (component) {
     }
   }
 
+  function effectiveView() {
+    return isNarrow() && activeView === "calendar" ? "agenda" : activeView;
+  }
+
   function applyView() {
-    const effectiveView =
-      isNarrow() && activeView === "calendar" ? "agenda" : activeView;
+    const currentView = effectiveView();
     shell.dataset.activeView = activeView;
     for (const panel of panels) {
-      panel.hidden = panel.dataset.panel !== effectiveView;
+      panel.hidden = panel.dataset.panel !== currentView;
     }
     for (const button of viewButtons) {
-      const isActive = button.dataset.view === effectiveView;
+      const isActive = button.dataset.view === currentView;
       button.classList.toggle("is-active", isActive);
-      button.setAttribute("aria-pressed", isActive ? "true" : "false");
+      button.setAttribute("aria-selected", isActive ? "true" : "false");
+      button.tabIndex = isActive ? 0 : -1;
+    }
+    positionInspector();
+  }
+
+  function setActiveView(nextView, { focus = false } = {}) {
+    if (!nextView || nextView === activeView) {
+      if (focus) {
+        const activeTab = viewButtons.find(
+          (button) => button.dataset.view === effectiveView(),
+        );
+        if (activeTab) activeTab.focus();
+      }
+      return;
+    }
+    activeView = nextView;
+    resetInspectorState();
+    applyView();
+    if (focus) {
+      const targetTab = viewButtons.find(
+        (button) => button.dataset.view === effectiveView(),
+      );
+      if (targetTab) targetTab.focus();
     }
   }
 
   function onMediaChange() {
+    resetInspectorState();
     applyView();
+  }
+
+  function onResize() {
+    positionInspector();
   }
 
   if (typeof media.addEventListener === "function") {
@@ -1307,35 +1984,79 @@ export default function (component) {
   } else if (typeof media.addListener === "function") {
     media.addListener(onMediaChange);
   }
+  window.addEventListener("resize", onResize);
+
+  const scrollTargets = [
+    calendarEl.closest(".tt-calendar-scroll"),
+    timelineEl,
+    loadmapEl,
+    roomboardEl,
+  ].filter(Boolean);
+  for (const target of scrollTargets) {
+    target.addEventListener("scroll", onResize, { passive: true });
+  }
 
   for (const button of viewButtons) {
     button.onclick = () => {
-      activeView = button.dataset.view || "calendar";
-      applyView();
+      setActiveView(button.dataset.view || "calendar");
     };
   }
 
   shell.onkeydown = (event) => {
     if (event.key === "Escape" && pinnedId) {
       pinnedId = null;
+      pinnedAnchor = null;
       syncPinned();
-      showInspector(hoveredId);
+      showInspector(hoveredId, hoveredAnchor);
+      return;
     }
+    const target = event.target;
+    const button =
+      target && typeof target.closest === "function"
+        ? target.closest('[role="tab"]')
+        : null;
+    if (!button) return;
+    const visibleTabs = viewButtons.filter(
+      (item) => getComputedStyle(item).display !== "none",
+    );
+    const index = visibleTabs.indexOf(button);
+    if (index === -1) return;
+    let nextIndex = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % visibleTabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + visibleTabs.length) % visibleTabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = visibleTabs.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    setActiveView(visibleTabs[nextIndex].dataset.view || "calendar", {
+      focus: true,
+    });
   };
 
   renderSummary();
   renderCalendar();
+  renderTimeline();
+  renderLoadMap();
   renderAgenda();
   renderRoomBoard();
   renderUnscheduled();
   applyView();
-  showInspector(null);
+  showInspector(null, null);
 
   const cleanup = () => {
     if (typeof media.removeEventListener === "function") {
       media.removeEventListener("change", onMediaChange);
     } else if (typeof media.removeListener === "function") {
       media.removeListener(onMediaChange);
+    }
+    window.removeEventListener("resize", onResize);
+    for (const target of scrollTargets) {
+      target.removeEventListener("scroll", onResize);
     }
   };
   cleanups.set(parentElement, cleanup);

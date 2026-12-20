@@ -40,8 +40,8 @@ render_page_header(
     eyebrow="Analysis",
     title="Timetable",
     description=(
-        "Inspect the validated schedule by day and period, compare rooms, "
-        "and export the latest run."
+        "Inspect the validated schedule by calendar, timeline, load map, "
+        "agenda, or room board, and export the latest run."
     ),
 )
 

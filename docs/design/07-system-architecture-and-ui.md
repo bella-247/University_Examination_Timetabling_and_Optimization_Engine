@@ -377,10 +377,9 @@ Implemented:
 
 Implemented:
 
-- Calendar-first timetable view with a read-only CCv2 component: day columns across configured periods, actual resolved start/end times, examination cards, department colors, academic year, student counts, and room names.
+- Timetable visualization tabs in a read-only CCv2 component: calendar grid (day columns across configured periods with actual resolved times, examination cards, department colors, academic year, student counts, and room names), actual-time timeline, day × period load map, agenda, and room occupancy board.
 - Filters for day, department, academic year, section, room, and unscheduled visibility, plus a clear-filters action; options derive from the full dataset and latest schedule.
-- Calendar inspector with hover/focus preview, click or keyboard pinning, `Esc` dismissal, reduced-motion support, an agenda fallback, an unscheduled tray, and explicit unresolved-placement reporting.
-- Room occupancy board for allocated rooms alongside the calendar.
+- Floating absolute-positioned inspector overlay with hover/focus preview, click or keyboard pinning, `Esc` dismissal, reduced-motion support, an agenda fallback for narrow screens, an unscheduled tray, and explicit unresolved-placement reporting.
 - Configured run control using the saved algorithm and SA settings; scheduling status, policy status, objective/hard-violation/runtime metrics, and zero-enrollment notices.
 - Read-only schedule table with resolved times, rooms, student counts, and cohort/section context.
 - Independent validation report with violations and affected identifiers.
@@ -415,7 +414,7 @@ Users can export timetable, allocation, and evaluation data in JSON and CSV form
 - **Cohort/section membership visibility (implemented):** the Dataset page shows derived `(department_id, academic_year)` cohorts and the sections/students belonging to each without treating cohorts as independently editable entities.
 - **Referenced-period status (implemented):** the Dataset page shows which TimePeriods are referenced by Timeslots, their immutability, and resolved intervals for historical interpretation.
 - **Room occupancy timelines (implemented):** the Run metrics page and timetable room board provide per-room, actual-time occupancy entries and usability context; peaks above usable capacity are flagged.
-- **Calendar timetable (implemented):** the Timetable page uses a read-only CCv2 day × period calendar with deterministic colors, filtering, an inspector, an agenda fallback, an unscheduled tray, and component-scoped theme tokens.
+- **Timetable visualizations (implemented):** the Timetable page uses a read-only CCv2 visualization tab set (calendar day × period grid, actual-time timeline, day × period load map, agenda, and room board) with deterministic colors, filtering, a floating absolute-positioned inspector, an agenda fallback, an unscheduled tray, and component-scoped theme tokens.
 - **Derivation layer:** `services/presentation_service.py` builds calendar/occupancy/membership view models without importing Streamlit; `ui/calendar_payload.py`, `ui/charts.py`, and `ui/formatting.py` prepare display payloads; `ui/components/` owns shared visual elements.
 - **Deferred polish:** a sample-dataset gallery and graphical conflict-graph layout remain deferred until core requirements and validation are complete.
 
