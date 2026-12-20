@@ -12,7 +12,7 @@ This is a concise navigation entry point; authoritative specifications are in:
 - One vertex per logical examination in an undirected weighted conflict graph; an edge joins examinations sharing at least one student, with weight equal to shared-student count.
 - Student enrollment is derived from `Student.exam_ids`; cohorts are derived from `(department_id, academic_year)` and all sections of a cohort take their logical examination simultaneously.
 - Timeslots map to actual datetimes; overlapping timeslots and skipped dates are valid.
-- Room availability uses explicit timeslot permission (`null` all, empty none, listed ID required); permission does not transfer across overlapping timeslots and must cover the full examination interval.
+- Room availability uses explicit `available_intervals` datetime windows (`null` unrestricted, empty unavailable, otherwise complete interval coverage by their union); availability never transfers across overlapping timeslots and must cover the full examination interval.
 - Usable room capacity is `floor(physical_capacity * factor)`, default factor `0.5`, applied to total occupancy over actual overlapping intervals.
 - Shared-room rules for different examinations are delegated to the configurable policy abstraction; missing/unverifiable policy is explicit and never replaced with invented numeric/layout rules.
 - Every algorithm uses the shared room-allocation engine for single/multiple rooms and rollback; no algorithm implements private allocation logic.
@@ -37,8 +37,8 @@ Hard constraints H1–H14 are mandatory and never soft penalties. Soft objective
 
 `C(S) = wf*Cf + wu*Cu + wr*Cr + ws*Cs + wc*Cc`
 
-Weights/thresholds are configurable and recorded. Exact fairness formalization remains open.
+Weighted defaults are equal `1.0` weights, fairness round unit `timeslot`, max exams per student per day `2`, same-day gap threshold `180` minutes, and unit convenience/compactness sub-weights; all are configurable and recorded. The implemented fairness formula is the exam-count-weighted variance of cohort mean normalized positions across chronologically ordered used rounds; its institutional acceptance remains a policy question.
 
 ## Validation and Experiments
 
-Every construction/optimization result is checked by an independent validator that re-evaluates H1–H14 from original input/policies, including reconstructed actual-interval occupancy and sharing policy. See [`docs/evaluation/experiments.md`](../evaluation/experiments.md) and document 10 for comparison methodology; see document 12 §12.11 for unresolved decisions.
+Every construction/optimization result is checked by an independent validator that re-evaluates H1–H14 from original input/policies (including direct H2 cohort-index checks), reconstructed actual-interval occupancy, and sharing policy. Algorithm results report expected-but-unscheduled IDs via `unscheduled_exam_ids`; zero-enrollment examinations remain schedulable with empty allocations and are reported explicitly. See [`docs/evaluation/experiments.md`](../evaluation/experiments.md), [`docs/evaluation/benchmarks.md`](../evaluation/benchmarks.md), and document 10 for comparison methodology and measured small/medium/large results; see document 12 §12.11 for unresolved decisions.

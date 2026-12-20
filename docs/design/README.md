@@ -21,13 +21,13 @@ The project develops a resource-constrained university examination timetabling s
 | `09-testing-and-acceptance-criteria.md` | Testing strategy, edge cases, acceptance criteria |
 | `10-evaluation-and-experimental-methodology.md` | Metrics, algorithm comparison, experiments, reporting |
 | `11-implementation-roadmap.md` | Twelve implementation phases and deliverables |
-| `12-risks-limitations-and-future-work.md` | Risks, limitations, open architectural questions, future enhancements |
+| `12-risks-limitations-and-future-work.md` | Risks, limitations, resolved implementation choices, remaining policy/evaluation questions, future enhancements |
 
 Related project documents:
 
 - [`../requirements/SRS.md`](../requirements/SRS.md) — Software Requirements Specification aligned with this design baseline.
 - [`../../README.md`](../../README.md) — Project overview and documentation entry point.
-- [`../architecture/architecture.md`](../architecture/architecture.md), [`../algorithms/algorithms.md`](../algorithms/algorithms.md), and [`../evaluation/experiments.md`](../evaluation/experiments.md) — concise navigation summaries pointing to the detailed design documents.
+- [`../architecture/architecture.md`](../architecture/architecture.md), [`../algorithms/algorithms.md`](../algorithms/algorithms.md), [`../evaluation/experiments.md`](../evaluation/experiments.md), and [`../evaluation/benchmarks.md`](../evaluation/benchmarks.md) — concise navigation summaries and measured benchmark results pointing to the detailed design documents.
 
 ## Baseline Requirements Summary
 
@@ -37,9 +37,10 @@ Related project documents:
 - Sections may share rooms and an examination may require multiple rooms; every enrolled student is allocated to exactly one room per examination through a dedicated reusable allocation engine.
 - Rooms may host multiple sections and different examinations simultaneously subject to usable capacity and a configurable room-sharing/separation policy. Blanket room exclusivity does not apply; missing/unverifiable policy is reported explicitly.
 - Usable room capacity: `floor(physical_capacity * factor)` with configurable factor defaulting to `0.5`, applied to total room occupancy aggregated over actual overlapping intervals.
-- Enrollment is derived from `Student.exam_ids`; the proposed initial cross-cohort enrollment policy (pending university approval) rejects enrollments outside the student's section-derived cohort unless an explicit approved exception exists.
+- Enrollment is derived from `Student.exam_ids`; the official cross-cohort enrollment policy rejects enrollments outside the student's section-derived cohort, reports semantic enrollment-policy violations separately from structural errors, and provides no exception toggle.
+- Zero-enrollment examinations remain schedulable with empty room allocations and are explicitly reported in summaries, evaluation metrics, UI, and exports.
 - Time model: TimePeriod and Timeslot are separate; timeslots map to actual datetimes; dates may skip days; overlapping timeslot definitions are allowed and evaluated using actual intervals. Referenced TimePeriods are immutable in the recommended initial design, with resolved intervals exported.
-- Room availability uses explicit permitted timeslot IDs (`null` all, empty none, list must include assigned timeslot); overlapping timeslots do not transfer permission, and availability covers the complete examination interval.
+- Room availability uses explicit `available_intervals` actual datetime windows (`null` unrestricted, empty unavailable, otherwise the complete examination interval must be covered by the union of windows); overlapping timeslots do not transfer availability, and availability covers the complete examination interval.
 - Minimum two-hour break between each student's chronologically consecutive examinations is a hard constraint evaluated using actual datetimes.
 - Hard constraints: H1–H14, checked by a central constraint engine during search and independently rechecked by the validator from original input/policies without trusting algorithm flags or cached allocation state.
 - Soft objectives: S1–S5 combined as `C(S) = wf*Cf + wu*Cu + wr*Cr + ws*Cs + wc*Cc`.
@@ -77,9 +78,10 @@ External optimization libraries must not replace these core implementations.
 Section 12.11 of `12-risks-limitations-and-future-work.md` distinguishes:
 
 - **Recommended initial decisions:** referenced TimePeriod immutability and resolved-interval export; explicit availability semantics; usable-capacity aggregation over actual intervals; shared allocation engine; configurable sharing-policy abstraction with explicit unverified reporting; central constraints plus independent validation; status honesty; module/export boundaries.
-- **Proposed policies requiring university approval:** default rejection of cross-cohort enrollment unless explicitly approved.
+- **Official enrollment policy (implemented):** cross-cohort enrollment is rejected and reported as a semantic enrollment-policy violation; legacy exception settings reconcile to the official policy and no exception UI is provided.
+- **Explicit zero-enrollment behavior (implemented):** examinations with no enrolled students remain schedulable without room allocations and are explicitly reported.
 - **Unresolved university policy:** exact physical separation and integrity rules for different examinations sharing a room. No numeric/layout rule may be invented; missing/unverifiable policy must be reported explicitly.
-- **Remaining open architectural/evaluation questions:** occupancy representation, two-hour break efficiency, DSatur temporal adaptation, allocator/backtracking integration, SA room moves, exact fairness formula/round definition, failure-to-status mapping, partial-period availability, validator policy details, and zero-enrollment semantics.
+- **Remaining open policy/evaluation questions:** university acceptance of the implemented fairness formula/round unit and default objective weights (documented as experimental assumptions), approved concrete room-sharing/separation policy rules, and validation on university/external datasets beyond the implemented synthetic repeated-seed, scenario, and one-group sensitivity experiments. Implemented architectural choices and profiling-guided performance work are recorded in `12-risks-limitations-and-future-work.md` section 12.11.3 and the README.
 
 ## Documentation Authority
 
@@ -89,6 +91,6 @@ If an approved design change becomes necessary, update the relevant document rat
 
 ## Current Scope
 
-The design baseline supports multiple rooms per examination, student-level room allocations, shared rooms across sections and examinations under configurable policy, cohort-synchronized logical examinations, proposed cross-cohort enrollment policy validation, configurable usable capacity, explicit availability semantics, referenced TimePeriod immutability, and interval-based temporal constraints including overlapping timeslots.
+The design baseline supports multiple rooms per examination, student-level room allocations, shared rooms across sections and examinations under configurable policy, cohort-synchronized logical examinations, official cross-cohort enrollment policy validation, explicit zero-enrollment handling/reporting, configurable usable capacity, explicit availability semantics, referenced TimePeriod immutability, and interval-based temporal constraints including overlapping timeslots.
 
-Existing source modules from the earlier one-room/non-overlapping-timeslot baseline must be migrated incrementally under the roadmap; many current files are placeholders and do not yet implement this design.
+The implementation under `src/scheduler/` now covers the scheduling engine, validation, evaluation (including deterministic benchmark datasets, targeted scenarios, multi-seed statistics, and sensitivity analysis), services, configuration, and the Streamlit application in `app.py` and `pages/`. The UI includes derived cohort/section membership, referenced-period status, per-room occupancy timelines, and cohort/section-grouped timetable views through Streamlit-independent presentation view-models. Automated unit/integration tests cover the core engine, service/export workflows, direct H1–H14 validator cases, benchmark/scenario/sensitivity behavior, and presentation views. The unresolved university policy assumptions and model-specific experimental defaults remain explicitly documented rather than silently resolved; deferred UI polish is tracked in document 07.

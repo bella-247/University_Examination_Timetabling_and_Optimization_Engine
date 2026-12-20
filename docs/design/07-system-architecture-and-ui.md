@@ -14,7 +14,7 @@ Core modules must not import Streamlit, call `st.*`, read interactive input, or 
 flowchart TD
     UI[Streamlit Presentation] --> Services[Application Services]
     Services --> Domain[Domain Models and Policy Abstractions]
-    Services --> Data[Data Loading, Validation, Export, Synthetic]
+    Services --> Data[Data Loading, Validation, Export, Synthetic, Benchmarks]
     Services --> Prep[Problem Preparation and Indexes]
     Services --> Sched[Scheduling Orchestration and Algorithms]
     Services --> Opt[Optimization Engine]
@@ -42,7 +42,7 @@ flowchart TD
 
 The core engine includes domain models and policies, data management, problem preparation, conflict-graph construction, constraint and feasibility checking, a dedicated room allocation engine, scheduling and algorithms, optimization, independent validation, and evaluation. These components must remain usable without the Streamlit interface and through a future API/front-end.
 
-Data import/export and synthetic dataset generation belong to `data/`. `infrastructure/` contains technical configuration only; serialization and export are not infrastructure-specific responsibilities.
+Data import/export, synthetic and deterministic benchmark dataset generation belong to `data/`. `infrastructure/` contains technical configuration only; serialization and export are not infrastructure-specific responsibilities.
 
 
 ## 7.3 Presentation Layer
@@ -51,20 +51,20 @@ Technology: Streamlit, with the multipage `pages/` convention, `src/scheduler/ui
 
 Responsibilities:
 
-- Dataset upload and sample selection.
+- Dataset upload and synthetic demo generation.
 - Dataset validation, policy-status, and statistics display.
 - Policy and algorithm configuration.
 - Triggering scheduling, validation, optimization, and evaluation.
-- Timetable, cohort, section, room allocation, and occupancy views.
+- Timetable and room-allocation views.
 - Validation report display, including explicitly unverified policy checks.
-- Evaluation charts and comparison tables.
+- Evaluation charts, comparison tables, and objective/optimization-history views.
 - Result export.
 
 The presentation layer must not contain algorithm logic, constraint implementations, room allocation logic, or independent validation logic. Core modules must not import Streamlit or call `st.*`.
 
 ## 7.4 Application Services Layer
 
-Contains `services/dataset_service.py`, `services/scheduling_service.py`, and `services/evaluation_service.py`.
+Contains `services/dataset_service.py`, `services/scheduling_service.py`, `services/evaluation_service.py`, and `services/presentation_service.py`.
 
 Responsibilities:
 
@@ -73,6 +73,7 @@ Responsibilities:
 - Invoke algorithms and engines through explicit service interfaces.
 - Return structured results and errors to the UI.
 - Ensure that failed optimization does not destroy a valid timetable.
+- Provide Streamlit-independent presentation view-models for cohort/section membership, referenced-period status, exam-section mappings, timetable groupings, and per-room occupancy timelines.
 
 The application layer must not embed algorithm-specific implementation details or domain constraint logic.
 
@@ -94,21 +95,21 @@ The domain layer must not depend on Streamlit or presentation modules. Domain po
 
 ### 7.6.1 Data Layer
 
-Contains `data/loader.py`, `data/validator.py`, `data/exporter.py`, and `data/synthetic.py`.
+Contains `data/loader.py`, `data/validator.py`, `data/exporter.py`, `data/synthetic.py`, `data/benchmarks.py`, and `data/benchmark_scenarios.py`.
 
 Responsibilities:
 
 - JSON input loading and structural parsing.
-- Structural and semantic input validation, including reference integrity, duplicate detection, proposed cross-cohort enrollment policy checks, and immutability checks for referenced TimePeriods.
-- Synthetic sample dataset generation.
-- JSON and CSV serialization/export for datasets, timetables, validation/evaluation results, configuration, and policy metadata.
+- Structural and semantic input validation, including reference integrity, duplicate detection, official cross-cohort enrollment policy checks, zero-enrollment reporting, and immutability checks for referenced TimePeriods.
+- Synthetic sample and deterministic small/medium/large benchmark dataset generation, with committed canonical benchmark JSON files under `data/benchmarks/` and eleven targeted scenario datasets under `data/benchmarks/scenarios/`.
+- JSON and CSV serialization/export for datasets, timetables, validation/evaluation results, benchmark records, configuration, and policy metadata.
 - Export of resolved timeslot/examination intervals needed to interpret a saved timetable reproducibly.
 
 JSON/CSV dataset serialization and export responsibilities remain in `data/` (`data/exporter.py`). They are not moved to infrastructure.
 
 ### 7.6.2 Problem Preparation Layer
 
-Contains `preparation/problem_builder.py`, `preparation/enrollment_index.py`, `preparation/cohort_index.py`, and `preparation/room_requirements.py`.
+Contains `preparation/problem_builder.py`, `preparation/enrollment_index.py`, `preparation/cohort_index.py`, `preparation/room_requirements.py`, and `preparation/time_index.py`.
 
 Responsibilities:
 
@@ -116,7 +117,7 @@ Responsibilities:
 - Derive enrollment mappings and examination enrollment counts from `Student.exam_ids`.
 - Compute room requirements, usable capacities, and availability indexes.
 - Convert dated timeslots and examinations into actual datetime intervals.
-- Build candidate timeslot/room indexes and temporal compatibility information.
+- Build candidate timeslot/room indexes, cached actual examination intervals, and temporal compatibility information; derive exact enrollment-pattern counts for repeated feasibility/objective checks.
 - Assemble a scheduling-ready problem object from domain data and policies.
 
 Problem preparation produces reusable structures independent of any algorithm.
@@ -142,7 +143,7 @@ Contains the single centralized implementation of hard constraints H1–H14 and 
 - Actual-datetime overlap and minimum-break checks.
 - Eligibility and duration checks.
 - Referential and allocation consistency checks.
-- Room availability checks using the defined timeslot-permission semantics plus actual interval coverage.
+- Room availability checks using explicit `available_intervals` datetime window coverage over the complete examination interval.
 - Usable capacity and shared-room occupancy checks evaluated over actual overlapping intervals.
 - Shared-room separation/integrity checks delegated to the configured policy interface, with explicit policy-unavailable outcomes.
 
@@ -197,21 +198,23 @@ Contains `validation/schedule_validator.py`.
 
 The independent validator is separate from the scheduling and optimization algorithms. Given the original input, configuration/policies, and a resulting timetable, it independently checks H1–H14 and reports structured violations with affected identifiers.
 
-It must not trust feasibility flags or cached allocation/occupancy state supplied by First-Fit, DSatur, or Simulated Annealing. It reconstructs actual intervals and room occupancy, rechecks usable capacity and availability from the original input, and re-evaluates room-sharing/separation policy for different examinations sharing a room at overlapping times. If required policy information is unavailable, it must report that H7 cannot be verified rather than claiming the timetable is valid.
+It must not trust feasibility flags or cached allocation/occupancy state supplied by First-Fit, DSatur, or Simulated Annealing. For H2, it compares scheduled examinations against the cohort index's expected examinations and emits synchronization violations directly rather than relying on algorithm checks. It reconstructs actual intervals and room occupancy, rechecks usable capacity and availability from the original input, and re-evaluates room-sharing/separation policy for different examinations sharing a room at overlapping times. If required policy information is unavailable, it must report that H7 cannot be verified rather than claiming the timetable is valid.
 
 ## 7.12 Evaluation and Reporting
 
-Contains `evaluation/metrics.py`, `evaluation/fairness.py`, and `evaluation/reporting.py`.
+Contains `evaluation/metrics.py`, `evaluation/fairness.py`, `evaluation/reporting.py`, `evaluation/benchmarks.py`, `evaluation/scenarios.py`, and `evaluation/sensitivity.py`.
 
 Contains:
 
 - Soft-objective component evaluation and combined cost.
 - Hard-constraint violation summary from the validator.
-- Metrics calculation, including room utilization, cohort fairness analysis, student gaps, rooms used, fragmentation, timeslots used, and search effort.
+- Metrics calculation, including zero-enrollment counts/IDs, room utilization, cohort fairness analysis, student gaps, rooms used, fragmentation, timeslots used, and search effort.
 - Algorithm comparison and repeated-seed experiment summaries.
+- A configurable benchmark harness that runs First-Fit/DSatur/DSatur+SA on the committed benchmark datasets (ten SA seeds by default), measures wall-clock runtime and a separate `tracemalloc` peak-memory proxy, and records statuses, quality, and search effort. Benchmark dataset definitions live in `data/benchmarks.py` and export serialization lives in `data/exporter.py`; the harness itself has no Streamlit dependency and can run from `python -m scheduler.evaluation.benchmarks`.
+- A scenario harness (`scenarios.py`) using targeted edge-case datasets and metadata, plus a sensitivity harness (`sensitivity.py`) that changes one parameter group at a time and exports variant summaries and per-seed records.
 - Validation/policy status reporting and export data preparation.
 
-Round-based cohort fairness analysis remains a soft-policy measurement; its exact formula is an unresolved design decision documented in document 12.
+Round-based cohort fairness is a soft-policy measurement. The implemented formula is the exam-count-weighted variance of cohort mean normalized positions across chronologically ordered used rounds (`timeslot` by default, optionally `day`); university acceptance of the formula and default weights remains a policy question documented in document 12.
 
 ## 7.13 Infrastructure Configuration
 
@@ -241,13 +244,16 @@ src/scheduler/
 │   ├── loader.py
 │   ├── validator.py
 │   ├── exporter.py
-│   └── synthetic.py
+│   ├── synthetic.py
+│   ├── benchmarks.py
+│   └── benchmark_scenarios.py
 │
 ├── preparation/
 │   ├── problem_builder.py
 │   ├── enrollment_index.py
 │   ├── cohort_index.py
-│   └── room_requirements.py
+│   ├── room_requirements.py
+│   └── time_index.py
 │
 ├── graph/
 │   ├── conflict_graph.py
@@ -287,12 +293,16 @@ src/scheduler/
 ├── evaluation/
 │   ├── metrics.py
 │   ├── fairness.py
-│   └── reporting.py
+│   ├── reporting.py
+│   ├── benchmarks.py
+│   ├── scenarios.py
+│   └── sensitivity.py
 │
 ├── services/
 │   ├── dataset_service.py
 │   ├── scheduling_service.py
-│   └── evaluation_service.py
+│   ├── evaluation_service.py
+│   └── presentation_service.py
 │
 ├── infrastructure/
 │   └── configuration.py
@@ -304,78 +314,91 @@ src/scheduler/
 
 This is the agreed architectural organization, not an instruction to force every module to exist before it is needed or to keep empty placeholder modules implemented prematurely. Package initialization files and `ui/components/` contents may be present as repository scaffolding.
 
-Current repository differences and handling:
+Implemented repository state:
 
-- The repository already contains scaffold files corresponding to this organization under `src/scheduler/`. Many modules are currently placeholders or incomplete; the presence of a file does not mean its responsibilities are implemented.
-- The graph metrics file is currently `src/scheduler/graph/graph_metric.py` (singular), while the agreed target name above is `graph_metrics.py`. This is a non-functional naming difference; no source rename is part of this documentation task. Implementation alignment may retain or rename it without changing responsibilities.
-- `data/exporter.py` holds JSON/CSV serialization and export responsibilities. The former `infrastructure/exporters.py` responsibility is consolidated here; `infrastructure/` contains `configuration.py` only.
-- Existing source files from the earlier one-room/non-overlapping-timeslot baseline must be migrated incrementally under the roadmap; their current presence does not establish that the design is implemented. No source files are renamed, moved, or created by the documentation task.
+- Core packages under `src/scheduler/` implement domain models, data loading/validation/export/synthetic and benchmark/scenario dataset generation, preparation, conflict graph, constraints, room allocation, First-Fit, DSatur, Simulated Annealing, independent validation, evaluation (including benchmark, scenario, and sensitivity harnesses), application and presentation services, and configuration.
+- The Streamlit application is implemented in `app.py`, `pages/`, and `src/scheduler/ui/` and uses the service layer rather than embedding scheduling logic.
+- The graph metrics module is named `src/scheduler/graph/graph_metric.py` (singular), a non-functional naming difference from the target name `graph_metrics.py`.
+- `data/exporter.py` owns JSON/CSV serialization; `infrastructure/configuration.py` owns technical configuration.
+- `src/scheduler/ui/components/` remains empty scaffolding and contains no runtime dependencies.
 
 The Streamlit interface uses the multipage `pages/` convention. Each page implements one screen, while `app.py` remains the thin entry point and uses `ui/navigation.py`. Presentation modules must not contain algorithm logic.
 
-Uploaded datasets are written to `data/uploads/`. This directory holds runtime artifacts only, is excluded from version control, and is not a system of record.
+Uploaded datasets are parsed and validated in memory for the active Streamlit session; the application does not persist uploads or server-side scheduling state to disk. Users can download the loaded dataset and generated results.
 
-## 7.15 UI Requirements
+## 7.15 UI Requirements and Implemented Coverage
+
+The Streamlit UI implements the following screens.
 
 ### Overview
 
-The overview page should summarize the system, its workflow, current dataset/configuration status, and point to the detailed pages.
+Displays dataset and latest-run metrics, completion progress, recent activity, system readiness for dataset/configuration/engine/results, and navigation links to the other pages.
 
 ### Dataset Section
 
-Users shall be able to:
+Implemented:
 
-- Upload JSON datasets.
-- Load sample datasets.
-- View validation errors and validation summaries.
-- View statistics for departments, academic years, cohorts, sections, students, examinations, rooms, time periods, and timeslots.
-- Inspect input entities and derived cohort/section membership.
-- Inspect room physical and usable capacity summaries.
+- Upload and structural validation of JSON datasets; CSV uploads are intentionally rejected.
+- Reproducible synthetic demo dataset generation with configurable department, section, student, examination, room, day, and seed counts.
+- Structural errors and semantic issue reporting.
+- Statistics for departments, sections, students, examinations, rooms, time periods, timeslots, enrollments, and zero-enrollment examinations.
+- Explicit zero-enrollment examination notice listing affected examination IDs.
+- Entity tables for students, examinations, rooms (including usable capacity and availability windows), timeslots, sections, and departments.
+- Download of the currently loaded dataset JSON.
 
-Uploaded files are stored in `data/uploads/` (gitignored) as runtime artifacts.
+Dataset contents are held only in Streamlit session state and are not written to `data/uploads/` or any other filesystem location. Implemented derived views show cohort and section membership derived from authoritative section/student records, and referenced TimePeriod status with immutability and resolved intervals. A sample-dataset gallery is deferred.
 
 ### Configuration Section
 
-Users shall be able to:
+Implemented:
 
-- Configure the usable-capacity factor with default `0.5` and preview derived usable capacities.
-- Provide or configure the room-sharing/separation policy; missing policy configuration must be clearly indicated.
-- Select First-Fit or DSatur for initial scheduling.
-- Configure the DSatur search-node limit.
-- Configure soft-objective weights and thresholds for S1–S5.
-- Enable or disable Simulated Annealing after successful DSatur scheduling.
-- Configure Simulated Annealing parameters and random seed.
+- Usable-capacity factor (default `0.5`) and minimum student break (default `120` minutes).
+- Room-sharing policy mode: unconfigured/unverified, deny all different-examination sharing, allow all sharing, or explicitly allowed exam pairs.
+- Official enrollment-policy information stating that cross-cohort enrollment is rejected; no exception checkbox or exception status is offered, and legacy exception payloads reconcile to the official policy.
+- Algorithm selection among First-Fit, DSatur, and DSatur with Simulated Annealing.
+- DSatur search-node limit.
+- Simulated Annealing parameters and random seed.
+- Soft-objective weights and thresholds for S1–S5.
+- Saving the configuration validates semantic constraints, builds the scheduling problem, and clears previous session results.
 
 ### Results Section
 
-The application should display:
+Implemented:
 
-- Scheduling status, distinguishing `SCHEDULED`, `INFEASIBLE`, and `SEARCH_LIMIT_REACHED`.
-- Examination timetable grouped by timeslot, cohort, and section.
-- Cohort synchronization information.
-- Examination room allocations, including multiple rooms and student/roster counts.
-- Room occupancy across shared rooms and usable capacity usage.
+- Scheduling status distinguishing `SCHEDULED`, `INFEASIBLE`, and `SEARCH_LIMIT_REACHED`, with reason text and reason code.
+- Policy-unverified warnings when room-sharing policy cannot be verified.
+- Explicit zero-enrollment examination notice with affected IDs.
+- Examination counts, objective total, hard violations, policy status, runtime, search effort, SA iterations, and allocation calls.
+- Objective summary showing initial, current SA, best-so-far, and final costs, plus optimization history chart/table when SA runs.
+- Examination timetable table with date and room filters, resolved times, rooms, student counts, and cohort/section context.
+- Selectable timetable groupings by cohort or section (alongside the default ungrouped view), presented through expanders with cohort/section labels.
+- Per-room occupancy timeline over actual intervals with a room filter and warning when peak occupancy exceeds usable capacity; overlapping intervals are not flattened to timeslot IDs.
 - Independent validation report with violations and affected identifiers.
-- Initial, current, best-so-far, and final objective cost components and total.
-- Execution time and search effort.
-- Optimization history.
-- Room utilization, fragmentation, rooms used, and timeslots used.
-
-The application must clearly distinguish the current Simulated Annealing cost from the best-so-far cost.
+- Timetable JSON/CSV, allocations CSV, and evaluation JSON downloads.
 
 ### Evaluation Section
 
-The application should display:
+Implemented:
 
-- Conflict graph and problem-preparation statistics.
-- Algorithm comparison tables and charts.
-- Repeated-experiment statistics across seeds.
-- Objective component comparisons, room utilization, cohort fairness, student gaps, fragmentation, and compactness.
-- Validation status for every compared result.
+- Problem-preparation and conflict-graph statistics plus a conflict-edge table.
+- Algorithm comparison table and charts for objective, runtime, scheduled/unscheduled counts, and room utilization.
+- Repeated Simulated Annealing experiment summary and per-seed table/chart.
+- Evaluation JSON/CSV downloads, including fairness, objective components, room utilization, zero-enrollment count, rooms/timeslots used, student-gap values, and validation status in comparison rows.
+
+A graphical layout of the conflict graph and dedicated charts for every metric are deferred UI enhancements.
 
 ### Export
 
-Users shall be able to export timetable and evaluation data in JSON and CSV formats. Exported results should include configuration and policy settings needed to interpret them, including usable-capacity factor, objective weights/thresholds, and algorithm parameters.
+Users can export timetable, allocation, and evaluation data in JSON and CSV formats. Exported results include configuration and policy metadata, resolved timeslot/period intervals, objective settings, zero-enrollment/unscheduled reporting, and algorithm parameters needed for interpretation. Benchmark raw records are exported by the evaluation harness to `results/benchmarks/`.
+
+### Implemented Derived Views and Deferred Polish
+
+- **Cohort/section membership visibility (implemented):** the Dataset page shows derived `(department_id, academic_year)` cohorts and the sections/students belonging to each without treating cohorts as independently editable entities.
+- **Referenced-period status (implemented):** the Dataset page shows which TimePeriods are referenced by Timeslots, their immutability, and resolved intervals for historical interpretation.
+- **Room occupancy timelines (implemented):** the Results page provides per-room, actual-time occupancy entries (start/end, exam, allocated students, cumulative occupancy) and flags peaks above usable capacity.
+- **Cohort/section-grouped timetable views (implemented):** the Results page provides selectable grouping by cohort or section in addition to date/room filters and explicit cohort/section columns.
+- **Derivation layer:** `services/presentation_service.py` builds these read models without importing Streamlit; `ui/formatting.py` only formats them for display.
+- **Deferred polish:** a sample-dataset gallery, graphical conflict-graph layout, and dedicated charts for every metric remain deferred until core requirements and validation are complete.
 
 ## 7.16 Future Interface Migration
 

@@ -37,7 +37,9 @@ All algorithms use the same datasets, hard constraints, room capacity/sharing po
 | Soft-objective cost `C(S)` | Measures timetable quality using weighted S1–S5 |
 | Soft-objective components | Reports fairness, utilization, fragmentation, convenience, and compactness separately |
 | Execution time | Measures computational efficiency |
-| Scheduled / unscheduled examinations | Measures construction completeness |
+| Scheduled / unscheduled examinations | Measures construction completeness; report expected-but-unscheduled IDs |
+| Zero-enrollment examinations | Count and IDs of scheduled examinations with no enrolled students, reported explicitly |
+| Peak memory (where practical) | Measured `tracemalloc` peak Python allocation or documented proxy |
 | Room utilization | Measures occupancy against usable room capacity, including shared rooms |
 | Cohort fairness | Measures round-based fairness across cohorts |
 | Student gaps | Reports break/gap characteristics and two-hour-margin compliance |
@@ -66,12 +68,14 @@ For each dataset:
 2. Run First-Fit.
 3. Run DSatur with bounded backtracking.
 4. Independently validate each result.
-5. Record scheduling status, feasibility, hard-constraint violations, objective components and total, execution time, and search effort.
-6. If DSatur produces a feasible timetable, run Simulated Annealing at least ten times using different seeds.
+5. Record scheduling status, reason code, feasibility, hard-constraint violations, objective components and total, execution time, peak-memory proxy where practical, zero-enrollment count/IDs, expected-but-unscheduled counts/IDs, and search effort.
+6. If DSatur produces a feasible timetable, run Simulated Annealing at least ten times using different seeds for repeated-run experiments.
 7. Independently validate every optimized result.
 8. Record initial and final objective components/total, SA iterations, accepted/rejected moves, search effort, and execution time.
 9. Calculate summary statistics while retaining failed or limited runs in the report.
-10. Compare results and document configuration and policy assumptions.
+10. Compare results and document configuration and policy assumptions, including official enrollment policy and room-sharing policy/status.
+
+The repository includes a deterministic small/medium/large benchmark suite (`data/benchmarks/`), eleven targeted scenario datasets (`data/benchmarks/scenarios/`), and configurable harnesses (`scheduler.evaluation.benchmarks`, `scheduler.evaluation.scenarios`, `scheduler.evaluation.sensitivity`) with raw records under `results/`. Measured outcomes are summarized in [`../evaluation/benchmarks.md`](../evaluation/benchmarks.md) and [`../evaluation/sensitivity.md`](../evaluation/sensitivity.md). The default benchmark harness runs ten distinct SA seeds when DSatur construction is feasible, retains failures/search-limit outcomes (and omits SA records for proven DSatur infeasibility), and measures untraced wall-clock `SchedulingService.run` time plus a separate `tracemalloc` peak Python allocation run. These finite synthetic experiments remain evidence for the committed configuration, not universal guarantees.
 
 ## 10.6 Repeated-Run Statistics
 
@@ -88,7 +92,7 @@ Do not report only the best run. Runs that fail, stop at a search limit, or prod
 
 ## 10.7 Dataset Strategy
 
-Initial evaluation uses synthetic datasets varying in:
+Initial evaluation includes the deterministic committed small/medium/large benchmark datasets (`data/benchmarks/small.json`, `medium.json`, `large.json`) generated from documented specs, eleven committed targeted scenarios (`standard`, `low_conflict`, `high_conflict`, `shared_room`, `availability_patterns`, `eligibility_restrictions`, `infeasible`, `search_limit`, `zero_enrollment`, `room_capacities`, `cohort_distributions`), plus synthetic datasets varying in:
 
 - Number of departments and academic years.
 - Number of cohorts and sections per department.
@@ -102,9 +106,9 @@ Initial evaluation uses synthetic datasets varying in:
 - Examination duration distributions.
 - Eligibility and room availability restrictions.
 - Cohort-synchronization, multi-room, shared-room, and missing/unverifiable sharing-policy scenarios.
-- Validation scenarios for cross-cohort enrollment (proposed policy) and referenced TimePeriod immutability where relevant to dataset generation.
+- Validation scenarios for official cross-cohort enrollment rejection, legacy-setting reconciliation, zero-enrollment examinations, and referenced TimePeriod immutability where relevant to dataset generation.
 
-Established examination-timetabling benchmark datasets may be considered later if their structures and constraints can be mapped appropriately. Any dataset transformation must be documented.
+Established external examination-timetabling benchmark datasets may be considered later if their structures and constraints can be mapped appropriately. Any dataset transformation must be documented.
 
 ## 10.8 Fair Comparison
 
@@ -129,7 +133,7 @@ The evaluation should investigate:
 - Simulated Annealing temperature, cooling, iterations, and seeds.
 - Shared-room policy settings, where policies are defined.
 
-Change one parameter group at a time where practical. The purpose is to understand sensitivity, not to claim universal optimal defaults.
+Change one parameter group at a time where practical. The purpose is to understand sensitivity, not to claim universal optimal defaults. The implemented sensitivity harness (`scheduler.evaluation.sensitivity`) runs thirteen one-parameter-group variants with the same seed set: baseline; fairness weight zero/double; fairness round unit `day`; tight convenience thresholds; capacity factors `0.4`/`0.6`; DSatur search limit `5`; low/high SA budgets; sharing policy `ALLOW_ALL`; and shared-room scenario `ALLOWED_PAIRS`/`DENY_ALL`. Results and limitations are reported in [`../evaluation/sensitivity.md`](../evaluation/sensitivity.md).
 
 ## 10.10 Experiment Records
 
@@ -141,13 +145,14 @@ Each experiment should record:
 - Configuration: usable-capacity factor, room-sharing policy and verification status, objective weights and thresholds, search limits, SA parameters.
 - Resolved timeslot/period intervals used for the run where needed for reproducibility.
 - Random seed.
-- Execution time.
-- Scheduling status.
+- Execution time and peak-memory proxy where practical.
+- Scheduling status and reason code.
 - Hard-constraint violations and feasibility.
-- Scheduled / unscheduled examination counts.
+- Scheduled / unscheduled examination counts and IDs.
+- Zero-enrollment examination count and IDs.
 - Initial and final objective components and total cost.
 - Room utilization, cohort fairness, student gaps, rooms used, fragmentation, and timeslots used.
-- Iteration count and search effort.
+- Iteration count and search effort (search nodes, allocations calls).
 - Software and environment details where available.
 
 ## 10.11 Interpretation
@@ -157,7 +162,7 @@ A lower soft-objective cost does not automatically establish that an algorithm i
 - Feasibility and validation status, including any policy-unverified status.
 - Runtime and search effort.
 - Reproducibility.
-- Objective-function and policy assumptions, including unresolved room-sharing/separation rules and proposed enrollment policy status.
+- Objective-function and policy assumptions, including unresolved room-sharing/separation rules, experimental objective defaults/fairness formula, and the official enrollment policy.
 - Fairness, utilization, fragmentation, and student convenience components.
 
 A feasible timetable with a higher cost may be preferable under different institutional priorities. Measured results must be distinguished from theoretical expectations.
