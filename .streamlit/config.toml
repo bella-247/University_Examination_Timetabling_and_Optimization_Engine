@@ -8,7 +8,7 @@ headingFontWeights = [600, 600, 600, 600, 600, 600]
 showSidebarBorder = true
 
 [theme.dark]
-primaryColor = "#3B82F6"
+primaryColor = "#2563EB"
 backgroundColor = "#0B1120"
 secondaryBackgroundColor = "#131C31"
 textColor = "#E2E8F0"
@@ -29,7 +29,7 @@ chartCategoricalColors = [
 [theme.dark.sidebar]
 backgroundColor = "#0D1629"
 secondaryBackgroundColor = "#131C31"
-primaryColor = "#3B82F6"
+primaryColor = "#2563EB"
 
 [theme.light]
 primaryColor = "#2563EB"

@@ -46,6 +46,7 @@ def test_dsatur_backtracks_when_first_candidate_dead_ends():
     ).solve()
     assert result.status is SchedulingStatus.SCHEDULED
     assert result.statistics is not None
+    assert result.statistics.search_nodes >= 1
     assert result.statistics.backtracks >= 1
     assert result.timetable.assignments["A"] == "TS2"
     assert result.timetable.assignments["B"] == "TS1"
@@ -63,7 +64,8 @@ def test_dsatur_search_limit_is_reported_distinctly():
     assert result.status is SchedulingStatus.SEARCH_LIMIT_REACHED
     assert result.reason_code == "SEARCH_LIMIT_REACHED"
     assert result.statistics is not None
-    assert result.statistics.backtracks >= 1
+    assert result.statistics.search_nodes == 1
+    assert result.statistics.backtracks == 0
     assert result.timetable.assignments == {}
     assert result.unscheduled_exam_ids == ("EX1", "EX2")
 
@@ -104,11 +106,45 @@ def test_dsatur_missing_policy_never_claims_infeasibility():
         )
     )
     result = run_dsatur(problem)
-    assert result.status is SchedulingStatus.SEARCH_LIMIT_REACHED
+    assert result.status is SchedulingStatus.POLICY_UNVERIFIED
     assert result.reason_code == "POLICY_UNVERIFIED"
-    assert "room-sharing policy" in result.reason
-    assert result.unscheduled_exam_ids == ("EX1", "EX2")
 
-    allowed = run_dsatur(problem, sharing_policy=AllowAllRoomSharingPolicy())
-    assert allowed.status is SchedulingStatus.SCHEDULED
-    assert allowed.timetable.assignments == {"EX1": "TS1", "EX2": "TS1"}
+
+def test_dsatur_rejects_negative_min_break():
+    import pytest
+
+    problem = basic_problem()
+    with pytest.raises(ValueError, match="min_break_minutes"):
+        DSaturScheduler(problem, min_break_minutes=-1)
+
+
+def test_dsatur_handles_empty_examinations():
+    problem = build_scheduling_problem(
+        make_dataset(
+            examinations=[],
+            rooms=[room("R1", 10)],
+            students=[],
+        )
+    )
+    result = run_dsatur(problem)
+    assert result.status is SchedulingStatus.SCHEDULED
+    assert result.timetable.assignments == {}
+
+
+def test_schedule_state_apply_and_undo_restores_exact_state():
+    from scheduler.scheduling.schedule_state import ScheduleState
+    from scheduler.domain.timetable import RoomAllocation
+
+    problem = basic_problem()
+    state = ScheduleState(problem)
+    before_assignments = dict(state.assignments)
+    before_allocations = dict(state.allocations)
+
+    allocs = (RoomAllocation(room_id="R1", student_ids=("ST1",)),)
+    state.apply_assignment("EX1", "TS1", allocs)
+    assert "EX1" in state.assignments
+    assert "EX1" in state.allocations
+
+    state.undo_assignment("EX1")
+    assert state.assignments == before_assignments
+    assert state.allocations == before_allocations

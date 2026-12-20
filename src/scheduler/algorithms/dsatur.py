@@ -6,6 +6,7 @@ from scheduler.allocation.room_allocator import RoomAllocator
 from scheduler.constraints.feasibility_checker import FeasibilityChecker
 from scheduler.domain.enums import SchedulingStatus
 from scheduler.domain.policies import RoomSharingPolicy
+from scheduler.domain.timetable import Timetable
 from scheduler.graph.conflict_graph import build_conflict_graph
 from scheduler.optimization.objective import ObjectiveConfig
 from scheduler.preparation.problem_builder import SchedulingProblem
@@ -31,6 +32,8 @@ class DSaturScheduler:
     ) -> None:
         if max_search_nodes <= 0:
             raise ValueError("max_search_nodes must be greater than zero.")
+        if min_break_minutes < 0:
+            raise ValueError("min_break_minutes must be non-negative.")
         self.problem = problem
         self.sharing_policy = sharing_policy
         self.max_search_nodes = max_search_nodes
@@ -91,48 +94,78 @@ class DSaturScheduler:
         limit_reached = False
         policy_unverified_seen = False
         policy_reason = ""
+        outcome = _SearchOutcome.DEAD_END
 
-        def search() -> _SearchOutcome:
-            nonlocal search_nodes, backtracks, limit_reached
-            nonlocal policy_unverified_seen, policy_reason
+        # Explicit stack of [exam_id, candidates, next_candidate_index] frames
+        # for iterative backtracking (avoids Python recursion-depth limits).
+        stack: list[list[object]] = []
+        need_expand = True
+
+        while True:
             if state.is_complete():
-                return _SearchOutcome.SCHEDULED
-            if search_nodes >= self.max_search_nodes:
-                limit_reached = True
-                return _SearchOutcome.SEARCH_LIMIT_REACHED
-            search_nodes += 1
-            exam_id = self._select_unassigned(state)
-            candidates = generator.generate_candidates(
-                exam_id,
-                state,
-                order_by_objective=True,
-            )
-            if generator.last_policy_unverified:
-                policy_unverified_seen = True
-                policy_reason = generator.last_policy_reason
-            if not candidates:
-                return (
-                    _SearchOutcome.POLICY_UNVERIFIED
-                    if generator.last_policy_unverified
-                    else _SearchOutcome.DEAD_END
-                )
-            for candidate in candidates:
-                state.apply_assignment(
+                outcome = _SearchOutcome.SCHEDULED
+                break
+            if need_expand:
+                if search_nodes >= self.max_search_nodes:
+                    limit_reached = True
+                    outcome = _SearchOutcome.SEARCH_LIMIT_REACHED
+                    break
+                search_nodes += 1
+                exam_id = self._select_unassigned(state)
+                candidates = generator.generate_candidates(
                     exam_id,
-                    candidate.timeslot_id,
-                    candidate.allocations,
+                    state,
+                    order_by_objective=True,
                 )
-                outcome = search()
-                if outcome is _SearchOutcome.SCHEDULED:
-                    return outcome
-                if exam_id in state.assignments:
-                    state.undo_assignment(exam_id)
-                    backtracks += 1
-                if limit_reached:
-                    return _SearchOutcome.SEARCH_LIMIT_REACHED
-            return _SearchOutcome.DEAD_END
+                if generator.last_policy_unverified:
+                    policy_unverified_seen = True
+                    policy_reason = generator.last_policy_reason
+                if not candidates:
+                    if not stack:
+                        outcome = (
+                            _SearchOutcome.POLICY_UNVERIFIED
+                            if policy_unverified_seen
+                            else _SearchOutcome.DEAD_END
+                        )
+                        break
+                    # Dead end on child: backtrack to parent frame
+                    parent_exam_id = str(stack[-1][0])
+                    if parent_exam_id in state.assignments:
+                        state.undo_assignment(parent_exam_id)
+                        backtracks += 1
+                    need_expand = False
+                    continue
+                stack.append([exam_id, candidates, 0])
+                need_expand = False
 
-        outcome = search()
+            frame = stack[-1]
+            exam_id = str(frame[0])
+            candidates = frame[1]  # type: ignore[assignment]
+            idx = int(frame[2])  # type: ignore[arg-type]
+
+            if idx >= len(candidates):  # type: ignore[arg-type]
+                stack.pop()
+                if not stack:
+                    outcome = (
+                        _SearchOutcome.POLICY_UNVERIFIED
+                        if policy_unverified_seen
+                        else _SearchOutcome.DEAD_END
+                    )
+                    break
+                parent_exam_id = str(stack[-1][0])
+                if parent_exam_id in state.assignments:
+                    state.undo_assignment(parent_exam_id)
+                    backtracks += 1
+                continue
+
+            candidate = candidates[idx]  # type: ignore[index]
+            frame[2] = idx + 1
+            state.apply_assignment(
+                exam_id,
+                candidate.timeslot_id,
+                candidate.allocations,
+            )
+            need_expand = True
         elapsed = perf_counter() - started
         statistics = SearchStatistics(
             algorithm="DSATUR",
@@ -177,7 +210,7 @@ class DSaturScheduler:
                 "infeasibility."
             )
         elif policy_unverified_seen:
-            status = SchedulingStatus.SEARCH_LIMIT_REACHED
+            status = SchedulingStatus.POLICY_UNVERIFIED
             reason_code = "POLICY_UNVERIFIED"
             reason = (
                 "DSatur search was blocked by missing or unverifiable "
@@ -193,7 +226,7 @@ class DSaturScheduler:
             )
         return AlgorithmResult(
             status=status,
-            timetable=state.to_timetable(status=status),
+            timetable=Timetable(status=status),
             reason=reason,
             reason_code=reason_code,
             statistics=statistics,

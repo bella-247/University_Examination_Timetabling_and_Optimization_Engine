@@ -17,6 +17,8 @@ class FirstFitScheduler:
         sharing_policy: RoomSharingPolicy | None = None,
         min_break_minutes: int = 120,
     ) -> None:
+        if min_break_minutes < 0:
+            raise ValueError("min_break_minutes must be non-negative.")
         self.problem = problem
         self.sharing_policy = sharing_policy
         self.min_break_minutes = min_break_minutes

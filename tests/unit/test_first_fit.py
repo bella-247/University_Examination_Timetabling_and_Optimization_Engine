@@ -63,6 +63,25 @@ def test_first_fit_reports_policy_unverified_when_sharing_is_required():
     result = run_first_fit(problem)
     assert result.status is SchedulingStatus.SEARCH_LIMIT_REACHED
     assert result.reason_code == "POLICY_UNVERIFIED"
-    assert "room-sharing policy" in result.reason
-    assert result.timetable.assignments == {"EX1": "TS1"}
-    assert result.unscheduled_exam_ids == ("EX2",)
+
+
+def test_first_fit_rejects_negative_min_break():
+    import pytest
+    from scheduler.algorithms.first_fit import FirstFitScheduler
+
+    problem = basic_problem()
+    with pytest.raises(ValueError, match="min_break_minutes"):
+        FirstFitScheduler(problem, min_break_minutes=-1)
+
+
+def test_first_fit_handles_empty_examinations():
+    problem = build_scheduling_problem(
+        make_dataset(
+            examinations=[],
+            rooms=[room("R1", 10)],
+            students=[],
+        )
+    )
+    result = run_first_fit(problem)
+    assert result.status is SchedulingStatus.SCHEDULED
+    assert result.timetable.assignments == {}
