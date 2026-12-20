@@ -1,7 +1,9 @@
 from dataclasses import dataclass
-from math import floor
+from types import MappingProxyType
+from typing import Mapping
 
 from scheduler.domain.dataset import Dataset
+from scheduler.domain.policies import CapacityPolicy
 from scheduler.preparation.enrollment_index import EnrollmentIndex
 
 
@@ -9,8 +11,21 @@ from scheduler.preparation.enrollment_index import EnrollmentIndex
 class RoomRequirements:
     """Stores examination demand and usable room capacities."""
 
-    exam_student_counts: dict[str, int]
-    room_usable_capacities: dict[str, int]
+    exam_student_counts: Mapping[str, int]
+    room_usable_capacities: Mapping[str, int]
+    capacity_factor: float = 0.5
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "exam_student_counts",
+            MappingProxyType(dict(self.exam_student_counts)),
+        )
+        object.__setattr__(
+            self,
+            "room_usable_capacities",
+            MappingProxyType(dict(self.room_usable_capacities)),
+        )
 
     def students_required(self, exam_id: str) -> int:
         """
@@ -46,8 +61,7 @@ def build_room_requirements(
         X = number of examinations
         R = number of rooms
     """
-    if not 0 < capacity_factor <= 1:
-        raise ValueError("capacity_factor must be greater than 0 and at most 1.")
+    capacity_policy = CapacityPolicy(capacity_factor)
 
     exam_student_counts = {
         examination.id: len(
@@ -57,11 +71,12 @@ def build_room_requirements(
     }
 
     room_usable_capacities = {
-        room.id: floor(room.physical_capacity * capacity_factor)
+        room.id: capacity_policy.usable_capacity(room.physical_capacity)
         for room in dataset.rooms
     }
 
     return RoomRequirements(
         exam_student_counts=exam_student_counts,
         room_usable_capacities=room_usable_capacities,
+        capacity_factor=capacity_factor,
     )

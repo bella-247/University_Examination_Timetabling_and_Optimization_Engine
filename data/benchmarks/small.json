@@ -1,0 +1,500 @@
+{
+    "departments": [
+        {
+            "id": "D001",
+            "name": "Department 1"
+        },
+        {
+            "id": "D002",
+            "name": "Department 2"
+        }
+    ],
+    "sections": [
+        {
+            "id": "D001-S001",
+            "name": "Section 1",
+            "department_id": "D001",
+            "academic_year": 3
+        },
+        {
+            "id": "D001-S002",
+            "name": "Section 2",
+            "department_id": "D001",
+            "academic_year": 3
+        },
+        {
+            "id": "D002-S001",
+            "name": "Section 1",
+            "department_id": "D002",
+            "academic_year": 3
+        },
+        {
+            "id": "D002-S002",
+            "name": "Section 2",
+            "department_id": "D002",
+            "academic_year": 3
+        }
+    ],
+    "students": [
+        {
+            "id": "D001-S001-ST0001",
+            "name": "Student 1",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX001",
+                "D001-EX002"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0002",
+            "name": "Student 2",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0003",
+            "name": "Student 3",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX001",
+                "D001-EX002"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0004",
+            "name": "Student 4",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0005",
+            "name": "Student 5",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX001",
+                "D001-EX002"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0006",
+            "name": "Student 6",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0007",
+            "name": "Student 7",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0008",
+            "name": "Student 8",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX001",
+                "D001-EX002"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0009",
+            "name": "Student 9",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S001-ST0010",
+            "name": "Student 10",
+            "section_id": "D001-S001",
+            "exam_ids": [
+                "D001-EX001",
+                "D001-EX002"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0001",
+            "name": "Student 1",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0002",
+            "name": "Student 2",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0003",
+            "name": "Student 3",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX001",
+                "D001-EX002"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0004",
+            "name": "Student 4",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0005",
+            "name": "Student 5",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0006",
+            "name": "Student 6",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX001",
+                "D001-EX002"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0007",
+            "name": "Student 7",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0008",
+            "name": "Student 8",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0009",
+            "name": "Student 9",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D001-S002-ST0010",
+            "name": "Student 10",
+            "section_id": "D001-S002",
+            "exam_ids": [
+                "D001-EX002",
+                "D001-EX001"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0001",
+            "name": "Student 1",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0002",
+            "name": "Student 2",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0003",
+            "name": "Student 3",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX002",
+                "D002-EX001"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0004",
+            "name": "Student 4",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX002",
+                "D002-EX001"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0005",
+            "name": "Student 5",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0006",
+            "name": "Student 6",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0007",
+            "name": "Student 7",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX002",
+                "D002-EX001"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0008",
+            "name": "Student 8",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX002",
+                "D002-EX001"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0009",
+            "name": "Student 9",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S001-ST0010",
+            "name": "Student 10",
+            "section_id": "D002-S001",
+            "exam_ids": [
+                "D002-EX002",
+                "D002-EX001"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0001",
+            "name": "Student 1",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0002",
+            "name": "Student 2",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX002",
+                "D002-EX001"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0003",
+            "name": "Student 3",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0004",
+            "name": "Student 4",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0005",
+            "name": "Student 5",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX002",
+                "D002-EX001"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0006",
+            "name": "Student 6",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0007",
+            "name": "Student 7",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0008",
+            "name": "Student 8",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0009",
+            "name": "Student 9",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        },
+        {
+            "id": "D002-S002-ST0010",
+            "name": "Student 10",
+            "section_id": "D002-S002",
+            "exam_ids": [
+                "D002-EX001",
+                "D002-EX002"
+            ]
+        }
+    ],
+    "examinations": [
+        {
+            "id": "D001-EX001",
+            "name": "Examination 1",
+            "department_id": "D001",
+            "academic_year": 3,
+            "duration_minutes": 120,
+            "eligible_timeslot_ids": null
+        },
+        {
+            "id": "D001-EX002",
+            "name": "Examination 2",
+            "department_id": "D001",
+            "academic_year": 3,
+            "duration_minutes": 120,
+            "eligible_timeslot_ids": null
+        },
+        {
+            "id": "D002-EX001",
+            "name": "Examination 1",
+            "department_id": "D002",
+            "academic_year": 3,
+            "duration_minutes": 120,
+            "eligible_timeslot_ids": null
+        },
+        {
+            "id": "D002-EX002",
+            "name": "Examination 2",
+            "department_id": "D002",
+            "academic_year": 3,
+            "duration_minutes": 120,
+            "eligible_timeslot_ids": null
+        }
+    ],
+    "rooms": [
+        {
+            "id": "R001",
+            "name": "Room 1",
+            "physical_capacity": 60,
+            "available_intervals": null
+        },
+        {
+            "id": "R002",
+            "name": "Room 2",
+            "physical_capacity": 60,
+            "available_intervals": null
+        },
+        {
+            "id": "R003",
+            "name": "Room 3",
+            "physical_capacity": 60,
+            "available_intervals": null
+        }
+    ],
+    "time_periods": [
+        {
+            "id": "TP001",
+            "name": "Morning",
+            "start_time": "09:00:00",
+            "end_time": "12:00:00"
+        },
+        {
+            "id": "TP002",
+            "name": "Afternoon",
+            "start_time": "13:00:00",
+            "end_time": "16:00:00"
+        }
+    ],
+    "timeslots": [
+        {
+            "id": "TS001",
+            "date": "2027-01-10",
+            "period_id": "TP001"
+        },
+        {
+            "id": "TS002",
+            "date": "2027-01-10",
+            "period_id": "TP002"
+        },
+        {
+            "id": "TS003",
+            "date": "2027-01-11",
+            "period_id": "TP001"
+        },
+        {
+            "id": "TS004",
+            "date": "2027-01-11",
+            "period_id": "TP002"
+        },
+        {
+            "id": "TS005",
+            "date": "2027-01-12",
+            "period_id": "TP001"
+        },
+        {
+            "id": "TS006",
+            "date": "2027-01-12",
+            "period_id": "TP002"
+        }
+    ]
+}

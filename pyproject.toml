@@ -5,7 +5,10 @@ description = "A university examination timetabling and optimization engine."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "pandas>=2.0",
+    "plotly>=5.0",
     "pydantic>=2.0",
+    "streamlit>=1.50",
 ]
 
 [dependency-groups]
@@ -15,5 +18,5 @@ dev = [
 
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = [".", "src"]
 testpaths = ["tests"]

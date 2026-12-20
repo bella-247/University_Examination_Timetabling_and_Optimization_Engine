@@ -1,6 +1,9 @@
+from dataclasses import dataclass
+from math import floor
 from typing import Iterable, Protocol
 
 from scheduler.domain.dataset import Dataset
+from scheduler.domain.policies import EnrollmentPolicy
 
 
 class HasIdentifier(Protocol):
@@ -181,3 +184,181 @@ def validate_dataset(dataset: Dataset) -> Dataset:
         )
 
     return dataset
+
+
+@dataclass(frozen=True)
+class SemanticIssue:
+    code: str
+    message: str
+    entities: tuple[str, ...] = ()
+
+
+class SemanticValidationError(ValueError):
+    def __init__(self, issues: tuple[SemanticIssue, ...]) -> None:
+        self.issues = issues
+        super().__init__(
+            "Semantic validation failed:\n- "
+            + "\n- ".join(f"{issue.code}: {issue.message}" for issue in issues)
+        )
+
+
+def _find_enrollment_issues(
+    dataset: Dataset,
+    enrollment_policy: EnrollmentPolicy,
+) -> list[SemanticIssue]:
+    sections = {section.id: section for section in dataset.sections}
+    examinations = {exam.id: exam for exam in dataset.examinations}
+    issues: list[SemanticIssue] = []
+
+    for student in dataset.students:
+        section = sections.get(student.section_id)
+        if section is None:
+            continue
+        student_cohort = (section.department_id, section.academic_year)
+        for exam_id in student.exam_ids:
+            examination = examinations.get(exam_id)
+            if examination is None:
+                continue
+            exam_cohort = (
+                examination.department_id,
+                examination.academic_year,
+            )
+            if not enrollment_policy.allows(student_cohort, exam_cohort):
+                issues.append(
+                    SemanticIssue(
+                        code="ENROLLMENT_POLICY_VIOLATION",
+                        message=(
+                            f"Cross-cohort enrollment rejected for student "
+                            f"'{student.id}' in cohort {student_cohort} and "
+                            f"examination '{exam_id}' of cohort {exam_cohort}; "
+                            f"enrollment policy status is "
+                            f"{enrollment_policy.status}."
+                        ),
+                        entities=(student.id, exam_id),
+                    )
+                )
+    return issues
+
+
+def validate_enrollment_policy(
+    dataset: Dataset,
+    enrollment_policy: EnrollmentPolicy | None = None,
+) -> tuple[SemanticIssue, ...]:
+    return tuple(
+        _find_enrollment_issues(
+            dataset,
+            enrollment_policy or EnrollmentPolicy(),
+        )
+    )
+
+
+def collect_semantic_issues(
+    dataset: Dataset,
+    capacity_factor: float = 0.5,
+    enrollment_policy: EnrollmentPolicy | None = None,
+) -> tuple[SemanticIssue, ...]:
+    if not 0 < capacity_factor <= 1:
+        raise ValueError("capacity_factor must be greater than 0 and at most 1.")
+
+    policy = enrollment_policy or EnrollmentPolicy()
+    issues = _find_enrollment_issues(dataset, policy)
+
+    periods = {period.id: period for period in dataset.time_periods}
+    for examination in dataset.examinations:
+        eligible_ids = examination.eligible_timeslot_ids
+        if eligible_ids == []:
+            issues.append(
+                SemanticIssue(
+                    code="NO_ELIGIBLE_TIMESLOT",
+                    message=(
+                        f"Examination '{examination.id}' has an empty "
+                        "eligible timeslot list."
+                    ),
+                    entities=(examination.id,),
+                )
+            )
+            continue
+        candidate_timeslots = [
+            timeslot
+            for timeslot in dataset.timeslots
+            if eligible_ids is None or timeslot.id in eligible_ids
+        ]
+        fits = False
+        for timeslot in candidate_timeslots:
+            period = periods.get(timeslot.period_id)
+            if period is None:
+                continue
+            start_minutes = period.start_time.hour * 60 + period.start_time.minute
+            end_minutes = period.end_time.hour * 60 + period.end_time.minute
+            if end_minutes - start_minutes >= examination.duration_minutes:
+                fits = True
+                break
+        if not fits:
+            issues.append(
+                SemanticIssue(
+                    code="NO_ELIGIBLE_TIMESLOT",
+                    message=(
+                        f"Examination '{examination.id}' has no eligible "
+                        "timeslot whose period can fit its duration."
+                    ),
+                    entities=(examination.id,),
+                )
+            )
+
+    for room in dataset.rooms:
+        if floor(room.physical_capacity * capacity_factor) == 0:
+            issues.append(
+                SemanticIssue(
+                    code="ZERO_USABLE_CAPACITY",
+                    message=(
+                        f"Room '{room.id}' has zero usable capacity under "
+                        f"factor {capacity_factor}."
+                    ),
+                    entities=(room.id,),
+                )
+            )
+
+    return tuple(issues)
+
+
+def validate_dataset_semantics(
+    dataset: Dataset,
+    capacity_factor: float = 0.5,
+    enrollment_policy: EnrollmentPolicy | None = None,
+) -> Dataset:
+    issues = collect_semantic_issues(
+        dataset,
+        capacity_factor=capacity_factor,
+        enrollment_policy=enrollment_policy,
+    )
+    if issues:
+        raise SemanticValidationError(issues)
+    return dataset
+
+
+def validate_dataset_update(previous: Dataset, updated: Dataset) -> Dataset:
+    previous_periods = {period.id: period for period in previous.time_periods}
+    updated_periods = {period.id: period for period in updated.time_periods}
+    referenced_period_ids = {
+        timeslot.period_id
+        for timeslot in (*previous.timeslots, *updated.timeslots)
+    }
+    errors: list[str] = []
+    for period_id in sorted(referenced_period_ids):
+        old_period = previous_periods.get(period_id)
+        new_period = updated_periods.get(period_id)
+        if old_period is None or new_period is None:
+            continue
+        if (
+            old_period.start_time != new_period.start_time
+            or old_period.end_time != new_period.end_time
+        ):
+            errors.append(
+                f"Referenced time period '{period_id}' changed its interval; "
+                "create a new period ID instead."
+            )
+    if errors:
+        raise ValueError(
+            "Semantic validation failed:\n- " + "\n- ".join(errors)
+        )
+    return updated

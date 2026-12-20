@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Mapping
 
 from scheduler.domain.dataset import Dataset
 
@@ -10,8 +12,20 @@ CohortKey = tuple[str, int]
 class CohortIndex:
     """Provides lookup for sections and examinations by academic cohort."""
 
-    cohort_to_sections: dict[CohortKey, frozenset[str]]
-    cohort_to_examinations: dict[CohortKey, frozenset[str]]
+    cohort_to_sections: Mapping[CohortKey, frozenset[str]]
+    cohort_to_examinations: Mapping[CohortKey, frozenset[str]]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "cohort_to_sections",
+            MappingProxyType(dict(self.cohort_to_sections)),
+        )
+        object.__setattr__(
+            self,
+            "cohort_to_examinations",
+            MappingProxyType(dict(self.cohort_to_examinations)),
+        )
 
     def sections_for_cohort(
         self,
