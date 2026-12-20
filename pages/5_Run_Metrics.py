@@ -112,11 +112,6 @@ if active_view == "Objective & optimization":
     render_metric_grid(
         [
             MetricSpec(
-                "Total",
-                f"{evaluation.objective_total:.4f}",
-                "Combined objective total.",
-            ),
-            MetricSpec(
                 "Fairness",
                 f"{evaluation.fairness:.4f}",
                 "Fairness penalty component.",
@@ -259,19 +254,13 @@ else:
     )
     report = run.validation_report
     if report.feasible:
-        with st.container(horizontal=True):
-            render_status_badge(report.policy_status, kind="policy")
         st.success(
-            f"All hard constraints satisfied (0 violations). Policy status: "
-            f"{report.policy_status}.",
+            "All hard constraints satisfied (0 violations).",
             title="Validation passed",
         )
     else:
-        with st.container(horizontal=True):
-            render_status_badge(report.policy_status, kind="policy")
         st.error(
-            f"Validation found {len(report.violations)} violation(s). "
-            f"Policy status: {report.policy_status}.",
+            f"Validation found {len(report.violations)} violation(s).",
             title="Validation failed",
         )
         st.dataframe(

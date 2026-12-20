@@ -77,7 +77,8 @@ with st.container(border=True):
         if latest_run is not None:
             st.caption(
                 f"{scheduled_exams} of {total_exams} examinations assigned "
-                f"in the latest run ({latest_run.status.value})."
+                f"in the latest run "
+                f"({scheduling_status_style(latest_run.status).label})."
             )
         elif dataset is not None:
             st.caption(

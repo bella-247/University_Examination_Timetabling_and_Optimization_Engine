@@ -25,8 +25,8 @@ from scheduler.ui.components.timetable_calendar import (
 from scheduler.ui.formatting import (
     bytes_from_exporter,
     json_bytes,
+    scheduling_status_style,
     timetable_dataframe,
-    validation_violations_dataframe,
 )
 from scheduler.ui.state import (
     get_configuration,
@@ -135,25 +135,25 @@ with meta_col:
         f"SA iterations: {run.evaluation.iterations}"
     )
 
-if run.ok and run.feasible:
-    st.success(
-        "Timetable generated and independently validated as feasible.",
-        title="Feasible timetable",
+if not (run.ok and run.feasible):
+    failure_message = (
+        run.reason
+        or "Independent validation did not establish feasibility."
     )
-else:
+    if run.reason_code:
+        failure_message += f" Reason code: {run.reason_code}."
     st.error(
-        f"Run status: {run.status.value}. "
-        f"{run.reason or 'Independent validation did not establish feasibility.'}",
-        title="Run needs attention",
+        failure_message,
+        title=f"{scheduling_status_style(run.status).label}: run needs attention",
     )
+elif run.reason_code:
+    st.caption(f"Reason code: {run.reason_code}")
 if run.validation_report.has_unverified_policy:
     st.warning(
         "Room-sharing policy is unverified. Examinations sharing a room "
         "remain unverified rather than proven infeasible.",
         title="Policy unverified",
     )
-if run.reason_code:
-    st.caption(f"Reason code: {run.reason_code}")
 
 total_exams = len(dataset.examinations)
 scheduled_exams = run.evaluation.scheduled_examinations
@@ -216,7 +216,7 @@ def _clear_timetable_filters() -> None:
     st.session_state["timetable_show_unscheduled"] = True
 
 
-with st.container(border=True):
+with st.container():
     st.markdown("**Timetable filters**")
     st.caption(
         "Day and room filters apply to placed examinations. The unscheduled "
@@ -451,35 +451,42 @@ with st.expander("Read-only schedule table", icon=":material/table_view:"):
 
 st.subheader("Independent validation", icon=":material/fact_check:")
 report = run.validation_report
-with st.container(border=True):
-    validation_summary, policy_col = st.columns(
-        [4, 1],
-        vertical_alignment="center",
-    )
-    with validation_summary:
+validation_col, validation_action = st.columns(
+    [4, 1],
+    vertical_alignment="center",
+)
+with validation_col:
+    if report.violations:
         st.caption(
-            f"Checked **{report.checked_examinations}** examinations and "
+            f"**{len(report.violations)} violation(s)** across "
+            f"**{report.checked_examinations}** examinations and "
             f"**{report.checked_allocations}** allocations."
         )
-    with policy_col:
-        render_status_badge(report.policy_status, kind="policy")
-    if report.violations:
-        st.dataframe(
-            validation_violations_dataframe(report),
-            width="stretch",
-            hide_index=True,
-            alt="Independent validation findings for the latest timetable.",
-        )
     else:
-        st.success(
-            "No hard-constraint violations were found by the independent validator."
+        st.caption(
+            "**Passed** · No hard-constraint violations across "
+            f"**{report.checked_examinations}** examinations and "
+            f"**{report.checked_allocations}** allocations."
         )
-
-st.subheader("Export results", icon=":material/download:")
-with st.container(border=True):
-    st.caption(
-        "Download the latest timetable, room allocations, and evaluation metadata."
+with validation_action:
+    st.page_link(
+        "pages/5_Run_Metrics.py",
+        label="Open run metrics",
+        icon=":material/fact_check:",
     )
+
+EXPORT_BUNDLE_KEY = "_timetable_export_bundle"
+
+
+def _export_bundle(problem, configuration, run) -> dict[str, bytes]:
+    cached = st.session_state.get(EXPORT_BUNDLE_KEY)
+    if (
+        cached is not None
+        and cached["run"] is run
+        and cached["problem"] is problem
+        and cached["configuration"] is configuration
+    ):
+        return cached["files"]
     export_payload = build_timetable_export(
         problem,
         run.timetable,
@@ -488,45 +495,63 @@ with st.container(border=True):
         validation_report=run.validation_report,
         evaluation_metrics=run.evaluation,
     )
-    timetable_csv = bytes_from_exporter(
-        lambda path: export_timetable_csv(
-            problem,
-            run.timetable,
-            path,
-            algorithm=run.algorithm,
-            configuration=configuration,
-            validation_report=run.validation_report,
-            evaluation_metrics=run.evaluation,
+    files = {
+        "timetable_json": json_bytes(export_payload),
+        "timetable_csv": bytes_from_exporter(
+            lambda path: export_timetable_csv(
+                problem,
+                run.timetable,
+                path,
+                algorithm=run.algorithm,
+                configuration=configuration,
+                validation_report=run.validation_report,
+                evaluation_metrics=run.evaluation,
+            ),
+            "timetable.csv",
         ),
-        "timetable.csv",
-    )
-    allocation_csv = bytes_from_exporter(
-        lambda path: export_allocations_csv(
-            problem,
-            run.timetable,
-            path,
-            algorithm=run.algorithm,
-            configuration=configuration,
-            validation_report=run.validation_report,
+        "allocation_csv": bytes_from_exporter(
+            lambda path: export_allocations_csv(
+                problem,
+                run.timetable,
+                path,
+                algorithm=run.algorithm,
+                configuration=configuration,
+                validation_report=run.validation_report,
+            ),
+            "allocations.csv",
         ),
-        "allocations.csv",
-    )
-    evaluation_json = bytes_from_exporter(
-        lambda path: export_evaluation_json(
-            [run.evaluation.as_dict()],
-            path,
-            metadata={
-                "algorithm": run.algorithm,
-                "policy_status": run.validation_report.policy_status,
-            },
+        "evaluation_json": bytes_from_exporter(
+            lambda path: export_evaluation_json(
+                [run.evaluation.as_dict()],
+                path,
+                metadata={
+                    "algorithm": run.algorithm,
+                    "policy_status": run.validation_report.policy_status,
+                },
+            ),
+            "evaluation.json",
         ),
-        "evaluation.json",
-    )
+    }
+    st.session_state[EXPORT_BUNDLE_KEY] = {
+        "run": run,
+        "problem": problem,
+        "configuration": configuration,
+        "files": files,
+    }
+    return files
+
+
+st.subheader("Export results", icon=":material/download:")
+st.caption(
+    "Download the latest timetable, room allocations, and evaluation metadata."
+)
+with st.container():
+    export_files = _export_bundle(problem, configuration, run)
     export_columns = st.columns(4)
     with export_columns[0]:
         st.download_button(
             "Timetable JSON",
-            data=json_bytes(export_payload),
+            data=export_files["timetable_json"],
             file_name="timetable.json",
             mime="application/json",
             width="stretch",
@@ -534,7 +559,7 @@ with st.container(border=True):
     with export_columns[1]:
         st.download_button(
             "Timetable CSV",
-            data=timetable_csv,
+            data=export_files["timetable_csv"],
             file_name="timetable.csv",
             mime="text/csv",
             width="stretch",
@@ -542,7 +567,7 @@ with st.container(border=True):
     with export_columns[2]:
         st.download_button(
             "Allocations CSV",
-            data=allocation_csv,
+            data=export_files["allocation_csv"],
             file_name="allocations.csv",
             mime="text/csv",
             width="stretch",
@@ -550,7 +575,7 @@ with st.container(border=True):
     with export_columns[3]:
         st.download_button(
             "Evaluation JSON",
-            data=evaluation_json,
+            data=export_files["evaluation_json"],
             file_name="evaluation.json",
             mime="application/json",
             width="stretch",
