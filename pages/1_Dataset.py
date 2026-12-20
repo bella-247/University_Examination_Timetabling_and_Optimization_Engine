@@ -1,278 +1,370 @@
-import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import pandas as pd
 import streamlit as st
+from pydantic import ValidationError
 
-
-# ==================================================
-# PAGE CONFIGURATION
-# ==================================================
+from scheduler.services import DatasetService
+from scheduler.ui.formatting import (
+    cohort_membership_dataframe,
+    section_membership_dataframe,
+    time_period_status_dataframe,
+)
+from scheduler.ui.state import get_configuration, get_dataset, set_dataset
 
 st.title("Dataset")
 st.caption(
-    "Manage the academic data required by the examination scheduling engine."
+    "Load, inspect, and validate the academic data required by the "
+    "examination scheduling engine."
 )
-
 st.divider()
 
+dataset = get_dataset()
 
-# ==================================================
-# MOCK DATA
-# Temporary demonstration data.
-# Will later be replaced by the actual data service.
-# ==================================================
-
-students = pd.DataFrame(
-    [
-        {"Student ID": "ST001", "Name": "Student 001", "Exams": 4},
-        {"Student ID": "ST002", "Name": "Student 002", "Exams": 3},
-        {"Student ID": "ST003", "Name": "Student 003", "Exams": 5},
-        {"Student ID": "ST004", "Name": "Student 004", "Exams": 2},
-        {"Student ID": "ST005", "Name": "Student 005", "Exams": 4},
-    ]
-)
-
-exams = pd.DataFrame(
-    [
-        {
-            "Exam ID": "EX001",
-            "Exam Name": "Data Structures",
-            "Duration": 120,
-            "Students": 180,
-        },
-        {
-            "Exam ID": "EX002",
-            "Exam Name": "Database Systems",
-            "Duration": 120,
-            "Students": 150,
-        },
-        {
-            "Exam ID": "EX003",
-            "Exam Name": "Operating Systems",
-            "Duration": 90,
-            "Students": 120,
-        },
-        {
-            "Exam ID": "EX004",
-            "Exam Name": "Computer Networks",
-            "Duration": 120,
-            "Students": 140,
-        },
-        {
-            "Exam ID": "EX005",
-            "Exam Name": "Software Engineering",
-            "Duration": 90,
-            "Students": 160,
-        },
-    ]
-)
-
-rooms = pd.DataFrame(
-    [
-        {"Room ID": "R001", "Room Name": "Hall A", "Capacity": 200},
-        {"Room ID": "R002", "Room Name": "Hall B", "Capacity": 150},
-        {"Room ID": "R003", "Room Name": "Lab A", "Capacity": 80},
-        {"Room ID": "R004", "Room Name": "Room 101", "Capacity": 60},
-        {"Room ID": "R005", "Room Name": "Room 102", "Capacity": 50},
-    ]
-)
-
-timeslots = pd.DataFrame(
-    [
-        {
-            "Timeslot ID": "TS001",
-            "Date": "2026-12-20",
-            "Start": "08:00",
-            "End": "10:00",
-        },
-        {
-            "Timeslot ID": "TS002",
-            "Date": "2026-12-20",
-            "Start": "10:30",
-            "End": "12:30",
-        },
-        {
-            "Timeslot ID": "TS003",
-            "Date": "2026-12-21",
-            "Start": "08:00",
-            "End": "10:00",
-        },
-        {
-            "Timeslot ID": "TS004",
-            "Date": "2026-12-21",
-            "Start": "10:30",
-            "End": "12:30",
-        },
-        {
-            "Timeslot ID": "TS005",
-            "Date": "2026-12-22",
-            "Start": "08:00",
-            "End": "10:00",
-        },
-    ]
-)
-
-datasets = {
-    "Students": students,
-    "Examinations": exams,
-    "Rooms": rooms,
-    "Timeslots": timeslots,
-}
-
-
-# ==================================================
-# DATASET OVERVIEW
-# ==================================================
-
-st.subheader("Dataset Overview")
-
+st.subheader("Import Dataset")
 st.caption(
-    "Summary of the academic resources currently available."
+    "Upload the complete dataset as a JSON document. CSV uploads are not "
+    "supported because the dataset contains several related entities."
 )
+uploaded_file = st.file_uploader(
+    "Choose a JSON dataset file",
+    type=["json"],
+    help="Supported format: JSON matching the dataset schema.",
+)
+if uploaded_file is not None:
+    st.caption(f"Selected file: {uploaded_file.name}")
+    if st.button("Validate and load uploaded dataset", type="primary"):
+        try:
+            loaded_dataset = DatasetService.load_bytes(
+                uploaded_file.getvalue(),
+                uploaded_file.name,
+            )
+            set_dataset(loaded_dataset)
+            st.success(
+                "Dataset loaded and structural validation passed: "
+                f"{uploaded_file.name}"
+            )
+            st.rerun()
+        except ValidationError as error:
+            st.error("Dataset schema validation failed.")
+            for issue in error.errors():
+                location = ".".join(str(part) for part in issue["loc"])
+                st.write(f"- **{location or 'dataset'}**: {issue['msg']}")
+        except (ValueError, TypeError) as error:
+            st.error(f"Unable to load dataset: {error}")
 
+st.write("")
+st.subheader("Generate Demo Dataset")
+st.caption(
+    "Create a reproducible small synthetic dataset to explore the workflow."
+)
+with st.container(border=True):
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        department_count = st.number_input(
+            "Departments", min_value=1, max_value=10, value=2, step=1
+        )
+        sections_per_department = st.number_input(
+            "Sections per department",
+            min_value=1,
+            max_value=10,
+            value=2,
+            step=1,
+        )
+        students_per_section = st.number_input(
+            "Students per section",
+            min_value=1,
+            max_value=200,
+            value=10,
+            step=1,
+        )
+    with col2:
+        examinations_per_department = st.number_input(
+            "Examinations per department",
+            min_value=1,
+            max_value=20,
+            value=2,
+            step=1,
+        )
+        room_count = st.number_input(
+            "Rooms", min_value=1, max_value=50, value=3, step=1
+        )
+        scheduling_days = st.number_input(
+            "Scheduling days", min_value=1, max_value=30, value=3, step=1
+        )
+    with col3:
+        seed = st.number_input(
+            "Random seed", min_value=0, max_value=2_147_483_647, value=7, step=1
+        )
+        st.write("")
+        st.write("")
+        if st.button("Generate and load demo dataset"):
+            try:
+                demo_dataset = DatasetService.create_synthetic(
+                    department_count=int(department_count),
+                    sections_per_department=int(sections_per_department),
+                    students_per_section=int(students_per_section),
+                    examinations_per_department=int(
+                        examinations_per_department
+                    ),
+                    room_count=int(room_count),
+                    scheduling_days=int(scheduling_days),
+                    seed=int(seed),
+                )
+                set_dataset(demo_dataset)
+                st.success("Demo dataset generated and loaded.")
+                st.rerun()
+            except ValueError as error:
+                st.error(f"Unable to generate demo dataset: {error}")
+
+if dataset is None:
+    st.write("")
+    st.info(
+        "No dataset is loaded yet. Upload a JSON dataset or generate a demo "
+        "dataset above."
+    )
+    st.divider()
+    st.caption("Examination Scheduler · Dataset Management")
+    st.stop()
+
+st.write("")
+st.subheader("Dataset Overview")
+summary = DatasetService.summarize(dataset)
+configuration = get_configuration()
+capacity_factor = (
+    configuration.capacity_factor if configuration is not None else 0.5
+)
 metric_columns = st.columns(4)
-
-dataset_metrics = [
-    ("Students", len(students)),
-    ("Examinations", len(exams)),
-    ("Rooms", len(rooms)),
-    ("Timeslots", len(timeslots)),
-]
-
-for column, (label, value) in zip(metric_columns, dataset_metrics):
+for column, (label, value) in zip(
+    metric_columns,
+    [
+        ("Departments", summary["departments"]),
+        ("Sections", summary["sections"]),
+        ("Students", summary["students"]),
+        ("Examinations", summary["examinations"]),
+    ],
+):
+    with column:
+        with st.container(border=True):
+            st.metric(label, value)
+metric_columns = st.columns(4)
+for column, (label, value) in zip(
+    metric_columns,
+    [
+        ("Rooms", summary["rooms"]),
+        ("Time periods", summary["time_periods"]),
+        ("Timeslots", summary["timeslots"]),
+        ("Enrollments", summary["enrollments"]),
+    ],
+):
     with column:
         with st.container(border=True):
             st.metric(label, value)
 
+enrolled_exam_ids = {
+    exam_id
+    for item in dataset.students
+    for exam_id in item.exam_ids
+}
+zero_enrollment_exam_ids = sorted(
+    item.id
+    for item in dataset.examinations
+    if item.id not in enrolled_exam_ids
+)
+if zero_enrollment_exam_ids:
+    st.info(
+        "Examinations with no enrolled students remain schedulable with "
+        "empty room allocations: "
+        + ", ".join(zero_enrollment_exam_ids)
+        + "."
+    )
+
+semantic_issues = DatasetService.semantic_issues(
+    dataset,
+    capacity_factor=capacity_factor,
+)
+if semantic_issues:
+    st.warning(
+        f"Dataset loaded structurally, but {len(semantic_issues)} semantic "
+        "issue(s) require attention before scheduling."
+    )
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Code": issue.code,
+                    "Message": issue.message,
+                    "Entities": ", ".join(issue.entities),
+                }
+                for issue in semantic_issues
+            ]
+        ),
+        width="stretch",
+        hide_index=True,
+    )
+else:
+    st.success("Structural and semantic validation passed.")
+
+st.download_button(
+    "Download Dataset JSON",
+    data=dataset.model_dump_json(indent=2).encode("utf-8"),
+    file_name="dataset.json",
+    mime="application/json",
+)
+
 st.write("")
+st.subheader("Derived Cohorts and Sections")
+st.caption(
+    "Cohorts are derived from the tuple (department_id, academic_year). "
+    "They are read-only membership views, not independently editable "
+    "entities, and sections/students remain the source of truth."
+)
+with st.expander("Derived Cohort Membership", expanded=True):
+    cohort_df = cohort_membership_dataframe(dataset)
+    if cohort_df.empty:
+        st.info("No cohorts are derived from the current dataset.")
+    else:
+        st.dataframe(cohort_df, width="stretch", hide_index=True)
+with st.expander("Section Membership"):
+    section_df = section_membership_dataframe(dataset)
+    if section_df.empty:
+        st.info("No sections are present in the current dataset.")
+    else:
+        st.dataframe(section_df, width="stretch", hide_index=True)
 
+st.write("")
+st.subheader("Referenced Time Periods")
+st.caption(
+    "A period referenced by at least one timeslot is shown as immutable; "
+    "resolved intervals provide the actual dated start/end window used by "
+    "timetable checks. Unreferenced periods have no resolved intervals yet."
+)
+period_status_df = time_period_status_dataframe(dataset)
+if period_status_df.empty:
+    st.info("No time periods are present in the current dataset.")
+else:
+    st.dataframe(period_status_df, width="stretch", hide_index=True)
 
-# ==================================================
-# DATASET CONTENTS
-# ==================================================
-
+st.write("")
 st.subheader("Dataset Contents")
-
-st.caption(
-    "Explore the records associated with each resource."
-)
-
-selected_dataset = st.segmented_control(
+periods = {period.id: period for period in dataset.time_periods}
+resources = {
+    "Students": pd.DataFrame(
+        [
+            {
+                "Student ID": item.id,
+                "Name": item.name,
+                "Section ID": item.section_id,
+                "Exam count": len(item.exam_ids),
+                "Exam IDs": ", ".join(item.exam_ids),
+            }
+            for item in dataset.students
+        ]
+    ),
+    "Examinations": pd.DataFrame(
+        [
+            {
+                "Exam ID": item.id,
+                "Examination": item.name,
+                "Department": item.department_id,
+                "Year": item.academic_year,
+                "Duration (min)": item.duration_minutes,
+                "Eligible timeslots": (
+                    "All"
+                    if item.eligible_timeslot_ids is None
+                    else (
+                        "None"
+                        if not item.eligible_timeslot_ids
+                        else ", ".join(item.eligible_timeslot_ids)
+                    )
+                ),
+            }
+            for item in dataset.examinations
+        ]
+    ),
+    "Rooms": pd.DataFrame(
+        [
+            {
+                "Room ID": item.id,
+                "Room name": item.name,
+                "Physical capacity": item.physical_capacity,
+                "Usable capacity": int(item.physical_capacity * capacity_factor),
+                "Availability": (
+                    "Unrestricted"
+                    if item.available_intervals is None
+                    else (
+                        "Unavailable"
+                        if not item.available_intervals
+                        else "; ".join(
+                            f"{interval.start_at.isoformat()} -> "
+                            f"{interval.end_at.isoformat()}"
+                            for interval in item.available_intervals
+                        )
+                    )
+                ),
+            }
+            for item in dataset.rooms
+        ]
+    ),
+    "Timeslots": pd.DataFrame(
+        [
+            {
+                "Timeslot ID": item.id,
+                "Date": item.date.isoformat(),
+                "Period ID": item.period_id,
+                "Period name": (
+                    periods[item.period_id].name
+                    if item.period_id in periods
+                    else ""
+                ),
+                "Start": (
+                    periods[item.period_id].start_time.isoformat()
+                    if item.period_id in periods
+                    else ""
+                ),
+                "End": (
+                    periods[item.period_id].end_time.isoformat()
+                    if item.period_id in periods
+                    else ""
+                ),
+            }
+            for item in dataset.timeslots
+        ]
+    ),
+    "Sections": pd.DataFrame(
+        [
+            {
+                "Section ID": item.id,
+                "Section name": item.name,
+                "Department": item.department_id,
+                "Academic year": item.academic_year,
+            }
+            for item in dataset.sections
+        ]
+    ),
+    "Departments": pd.DataFrame(
+        [
+            {"Department ID": item.id, "Department name": item.name}
+            for item in dataset.departments
+        ]
+    ),
+}
+selected_resource = st.segmented_control(
     "Select resource",
-    options=list(datasets.keys()),
+    options=list(resources.keys()),
     default="Students",
-    key="selected_dataset",
 )
-
-if selected_dataset:
-    selected_data = datasets[selected_dataset]
-
+if selected_resource:
     with st.container(border=True):
-        header_col, count_col = st.columns([3, 1])
-
-        with header_col:
-            st.markdown(f"**{selected_dataset}**")
-            st.caption(
-                f"Showing demonstration records for {selected_dataset.lower()}."
-            )
-
-        with count_col:
-            st.metric("Records", len(selected_data))
-
+        st.markdown(f"**{selected_resource}**")
         st.dataframe(
-            selected_data,
-            use_container_width=True,
+            resources[selected_resource],
+            width="stretch",
             hide_index=True,
         )
-
-
-st.write("")
-
-
-# ==================================================
-# DATA IMPORT
-# ==================================================
-
-st.subheader("Import Dataset")
-
-st.caption(
-    "Upload a CSV or JSON file to preview its contents."
-)
-
-resource_col, upload_col = st.columns([1, 2], gap="large")
-
-with resource_col:
-    resource_type = st.selectbox(
-        "Resource type",
-        options=[
-            "Students",
-            "Examinations",
-            "Rooms",
-            "Timeslots",
-        ],
-    )
-
-with upload_col:
-    uploaded_file = st.file_uploader(
-        "Choose a dataset file",
-        type=["csv", "json"],
-        help="Supported formats: CSV and JSON.",
-    )
-
-if uploaded_file is not None:
-    try:
-        if uploaded_file.name.endswith(".csv"):
-            uploaded_data = pd.read_csv(uploaded_file)
-
-        else:
-            raw_data = json.load(uploaded_file)
-
-            if isinstance(raw_data, list):
-                uploaded_data = pd.DataFrame(raw_data)
-            elif isinstance(raw_data, dict):
-                uploaded_data = pd.DataFrame(raw_data)
-            else:
-                raise ValueError(
-                    "JSON must contain an object or an array of objects."
-                )
-
-        st.write("")
-
-        st.success(
-            f"File uploaded successfully: {uploaded_file.name}"
-        )
-
-        st.markdown("**File Preview**")
-
-        preview_col1, preview_col2 = st.columns(2)
-
-        with preview_col1:
-            st.metric("Rows", len(uploaded_data))
-
-        with preview_col2:
-            st.metric("Columns", len(uploaded_data.columns))
-
-        st.dataframe(
-            uploaded_data.head(10),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-        st.info(
-            "Preview only: dataset validation, importing, and persistence "
-            "will be connected to the data service in a later step."
-        )
-
-    except (ValueError, TypeError, json.JSONDecodeError, pd.errors.ParserError) as error:
-        st.error(f"Unable to read the uploaded file: {error}")
-
-
-# ==================================================
-# PAGE FOOTER
-# ==================================================
 
 st.divider()
-
-st.caption(
-    "Examination Scheduler · Dataset Management · Demonstration Data"
-)
+st.caption("Examination Scheduler · Dataset Management")
