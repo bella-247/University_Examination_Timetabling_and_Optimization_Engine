@@ -145,48 +145,47 @@ if comparison_runs:
 
     chart_col1, chart_col2 = st.columns(2, gap="large")
     with chart_col1:
-        with st.container(border=True):
-            st.markdown("**Objective Total by Algorithm**")
-            st.caption("Lower objective total is better.")
-            fig = px.bar(
-                comparison_df,
-                x="Algorithm",
-                y="Objective Total",
-                color="Algorithm",
-            )
-            st.plotly_chart(fig, width="stretch")
+        st.markdown("**Objective Total by Algorithm**")
+        st.caption("Lower objective total is better.")
+        fig = px.bar(
+            comparison_df,
+            x="Algorithm",
+            y="Objective Total",
+            color="Algorithm",
+        )
+        fig.update_layout(showlegend=False)
+        st.plotly_chart(fig, width="stretch")
     with chart_col2:
-        with st.container(border=True):
-            st.markdown("**Runtime by Algorithm**")
-            fig = px.bar(
-                comparison_df,
-                x="Algorithm",
-                y="Runtime (s)",
-                color="Algorithm",
-            )
-            st.plotly_chart(fig, width="stretch")
+        st.markdown("**Runtime by Algorithm**")
+        fig = px.bar(
+            comparison_df,
+            x="Algorithm",
+            y="Runtime (s)",
+            color="Algorithm",
+        )
+        fig.update_layout(showlegend=False)
+        st.plotly_chart(fig, width="stretch")
 
     chart_col3, chart_col4 = st.columns(2, gap="large")
     with chart_col3:
-        with st.container(border=True):
-            st.markdown("**Scheduled versus Unscheduled**")
-            fig = px.bar(
-                comparison_df,
-                x="Algorithm",
-                y=["Scheduled", "Unscheduled"],
-                barmode="group",
-            )
-            st.plotly_chart(fig, width="stretch")
+        st.markdown("**Scheduled versus Unscheduled**")
+        fig = px.bar(
+            comparison_df,
+            x="Algorithm",
+            y=["Scheduled", "Unscheduled"],
+            barmode="group",
+        )
+        st.plotly_chart(fig, width="stretch")
     with chart_col4:
-        with st.container(border=True):
-            st.markdown("**Room Utilization (%)**")
-            fig = px.bar(
-                comparison_df,
-                x="Algorithm",
-                y="Room Utilization (%)",
-                color="Algorithm",
-            )
-            st.plotly_chart(fig, width="stretch")
+        st.markdown("**Room Utilization (%)**")
+        fig = px.bar(
+            comparison_df,
+            x="Algorithm",
+            y="Room Utilization (%)",
+            color="Algorithm",
+        )
+        fig.update_layout(showlegend=False)
+        st.plotly_chart(fig, width="stretch")
 
     comparison_json = bytes_from_exporter(
         lambda path: export_evaluation_json(

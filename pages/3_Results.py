@@ -123,20 +123,29 @@ for column, (label, value) in zip(columns, metrics):
 
 columns = st.columns(4)
 with columns[0]:
-    with st.container(border=True):
-        st.metric("Objective Total", f"{evaluation.objective_total:.4f}")
+    st.metric("Objective Total", f"{evaluation.objective_total:.4f}", border=True)
 with columns[1]:
-    with st.container(border=True):
-        st.metric("Hard Violations", evaluation.hard_violation_count)
+    st.metric("Hard Violations", evaluation.hard_violation_count, border=True)
 with columns[2]:
-    with st.container(border=True):
-        st.metric("Policy Status", evaluation.policy_status)
+    policy_short = (
+        "Verified"
+        if evaluation.policy_status in {"VERIFIED", "ALLOWED"}
+        else "Unverified"
+        if "UNVERIFIED" in evaluation.policy_status
+        else evaluation.policy_status.title()
+    )
+    st.metric(
+        "Policy Status",
+        policy_short,
+        help=f"Technical status: {evaluation.policy_status}",
+        border=True,
+    )
 with columns[3]:
-    with st.container(border=True):
-        st.metric(
-            "Runtime",
-            f"{evaluation.execution_time_seconds:.4f} s",
-        )
+    st.metric(
+        "Runtime",
+        f"{evaluation.execution_time_seconds:.4f} s",
+        border=True,
+    )
 
 st.caption(
     f"Effective algorithm: {run.algorithm} · "
