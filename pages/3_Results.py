@@ -1,4 +1,3 @@
-import html
 import sys
 from pathlib import Path
 
@@ -15,7 +14,6 @@ from scheduler.data.exporter import (
     export_timetable_csv,
 )
 from scheduler.services import SchedulingService
-from scheduler.services.presentation_service import build_timetable_groupings
 from scheduler.ui.formatting import (
     bytes_from_exporter,
     json_bytes,
@@ -31,12 +29,11 @@ from scheduler.ui.state import (
     set_latest_run,
 )
 
-st.title("Scheduling Results")
+st.title("Scheduling results", icon=":material/calendar_month:")
 st.caption(
     "Run the configured scheduler, inspect the timetable, review independent "
     "validation, and export the results."
 )
-st.divider()
 
 dataset = get_dataset()
 configuration = get_configuration()
@@ -64,7 +61,12 @@ with st.container(border=True):
             "configuration clears previous results."
         )
     with col2:
-        if st.button("Run Scheduling Engine", type="primary"):
+        if st.button(
+            "Run scheduling engine",
+            icon=":material/play_arrow:",
+            type="primary",
+            width="stretch",
+        ):
             try:
                 with st.spinner("Running scheduling engine..."):
                     result = SchedulingService(problem, configuration).run(
@@ -88,7 +90,7 @@ if run is None:
     st.stop()
 
 st.write("")
-st.subheader("Scheduling Overview")
+st.subheader("Scheduling overview", icon=":material/insights:")
 if run.ok and run.feasible:
     st.success("Timetable generated and independently validated as feasible.")
 else:
@@ -163,7 +165,7 @@ if evaluation.zero_enrollment_examinations:
     )
 
 st.write("")
-st.subheader("Objective and Optimization")
+st.subheader("Objective and optimization", icon=":material/tune:")
 optimization = run.optimization_result
 optimization_succeeded = optimization is not None and optimization.ok
 if optimization_succeeded:
@@ -224,7 +226,11 @@ if optimization is not None and optimization.history:
             hide_index=True,
         )
 
-st.subheader("Examination Timetable")
+st.subheader("Examination timetable", icon=":material/calendar_view_week:")
+st.caption(
+    "Start with the agenda for the operational view. Select any examination "
+    "in the complete table to open its cohort, section, room, and timing brief."
+)
 timetable_df = timetable_dataframe(
     problem,
     run.timetable,
@@ -236,6 +242,18 @@ timetable_df = timetable_dataframe(
 dates = sorted(
     value for value in timetable_df["Date"].unique().tolist() if value
 )
+departments = sorted(
+    value for value in timetable_df["Department"].unique().tolist() if value
+)
+years = sorted(timetable_df["Year"].dropna().unique().tolist())
+sections = sorted(
+    {
+        section.strip()
+        for value in timetable_df["Sections"].dropna()
+        for section in str(value).split(",")
+        if section.strip()
+    }
+)
 room_ids = sorted(
     {
         allocation.room_id
@@ -243,20 +261,34 @@ room_ids = sorted(
         for allocation in exam_allocations
     }
 )
-filter_col1, filter_col2, filter_col3 = st.columns(3)
-with filter_col1:
-    selected_date = st.selectbox("Filter by date", ["All dates"] + dates)
-with filter_col2:
-    selected_room = st.selectbox("Filter by room", ["All rooms"] + room_ids)
-with filter_col3:
-    selected_grouping = st.selectbox(
-        "Grouped view",
-        ["None", "By cohort", "By section"],
-    )
+with st.container(border=True):
+    filter_col1, filter_col2, filter_col3 = st.columns(3)
+    with filter_col1:
+        selected_date = st.selectbox("Exam day", ["All days"] + dates)
+        selected_department = st.selectbox(
+            "Department", ["All departments"] + departments
+        )
+    with filter_col2:
+        selected_year = st.selectbox("Academic year", ["All years"] + years)
+        selected_section = st.selectbox("Section", ["All sections"] + sections)
+    with filter_col3:
+        selected_room = st.selectbox("Room", ["All rooms"] + room_ids)
+        scheduled_only = st.toggle("Scheduled examinations only", value=True)
 
 filtered = timetable_df.copy()
-if selected_date != "All dates":
+if selected_date != "All days":
     filtered = filtered[filtered["Date"] == selected_date]
+if selected_department != "All departments":
+    filtered = filtered[filtered["Department"] == selected_department]
+if selected_year != "All years":
+    filtered = filtered[filtered["Year"] == selected_year]
+if selected_section != "All sections":
+    filtered = filtered[
+        filtered["Sections"].apply(
+            lambda value: selected_section
+            in [part.strip() for part in str(value).split(",")]
+        )
+    ]
 if selected_room != "All rooms":
     filtered = filtered[
         filtered["Rooms"].apply(
@@ -264,9 +296,31 @@ if selected_room != "All rooms":
             in [part.strip() for part in value.split(",") if part.strip()]
         )
     ]
+if scheduled_only:
+    filtered = filtered[filtered["Status"] == "Scheduled"]
 
-agenda_tab, matrix_tab, calendar_tab, table_tab = st.tabs(
-    ["Daily Agenda", "Calendar Matrix", "Day Summary", "Full Table"]
+active_filters = []
+if selected_date != "All days":
+    active_filters.append(selected_date)
+if selected_department != "All departments":
+    active_filters.append(selected_department)
+if selected_year != "All years":
+    active_filters.append(f"Year {selected_year}")
+if selected_section != "All sections":
+    active_filters.append(f"Section {selected_section}")
+if selected_room != "All rooms":
+    active_filters.append(f"Room {selected_room}")
+st.caption(
+    f"Showing **{len(filtered)}** of **{len(timetable_df)}** examinations"
+    + (f" · {' · '.join(active_filters)}" if active_filters else " · all schedule data")
+)
+
+agenda_tab, workload_tab, table_tab = st.tabs(
+    [
+        ":material/view_agenda: Daily agenda",
+        ":material/calendar_view_month: Day workload",
+        ":material/table_view: Complete schedule",
+    ]
 )
 
 with agenda_tab:
@@ -303,7 +357,9 @@ with agenda_tab:
             m3.metric("Rooms Occupied", len(day_rooms), border=True)
             m4.metric("Busiest Period", busiest_period, border=True)
 
-            morning_count = int((day_df["Start"] < "12:00").sum())
+            morning_count = int(
+                (pd.to_datetime(day_df["Start"], errors="coerce").dt.hour < 12).sum()
+            )
             afternoon_count = len(day_df) - morning_count
             st.caption(
                 f"Morning (<12:00): **{morning_count}** exam(s) · "
@@ -318,7 +374,7 @@ with agenda_tab:
                     if len(slot_df) == 1
                     else f"{len(slot_df)} simultaneous exams"
                 )
-                st.markdown(f"**{start_t} – {end_t}** · `{count_label}`")
+                st.markdown(f"**{start_t} – {end_t}** · {count_label}")
                 cols = st.columns(min(3, len(slot_df)))
                 for idx, (_, row) in enumerate(slot_df.iterrows()):
                     with cols[idx % len(cols)]:
@@ -327,130 +383,12 @@ with agenda_tab:
                             st.caption(
                                 f"{row['Exam ID']} · {row['Students']} students"
                             )
+                            st.caption(
+                                f"{row['Cohort']} · Sections: {row['Sections'] or '—'}"
+                            )
                             st.write(f"Rooms: {row['Rooms'] or '—'}")
 
-with matrix_tab:
-    st.caption(
-        "Google Calendar–style time-by-date grid; scroll horizontally, vertically, or inside busy cells."
-    )
-    if filtered.empty:
-        st.info("No examination records match the active filters.")
-    else:
-        matrix_dates = sorted(
-            value for value in filtered["Date"].unique().tolist() if value
-        )
-        matrix_slots = sorted(
-            {
-                (str(r["Start"]), str(r["End"]))
-                for _, r in filtered.iterrows()
-                if r["Start"] and r["End"]
-            }
-        )
-        cell_map: dict[tuple[str, str, str], list[dict[str, object]]] = {}
-        for _, r in filtered.iterrows():
-            key = (str(r["Start"]), str(r["End"]), str(r["Date"]))
-            cell_map.setdefault(key, []).append(r.to_dict())
-
-        header_cells = "".join(
-            f"<th>{html.escape(d)}</th>" for d in matrix_dates
-        )
-        body_rows = []
-        for start_t, end_t in matrix_slots:
-            row_cells = [
-                f"<td class='slot-col'>{html.escape(start_t)}–{html.escape(end_t)}</td>"
-            ]
-            for d in matrix_dates:
-                items = cell_map.get((start_t, end_t, d), [])
-                if not items:
-                    row_cells.append("<td class='empty-cell'>—</td>")
-                else:
-                    chips = "".join(
-                        f"<div class='exam-chip'>"
-                        f"<div class='exam-title'>{html.escape(str(it['Examination']))}</div>"
-                        f"<div class='exam-meta'>{html.escape(str(it['Exam ID']))} · {html.escape(str(it['Rooms'] or '—'))} · {it['Students']} std</div>"
-                        f"</div>"
-                        for it in items
-                    )
-                    row_cells.append(
-                        f"<td><div class='cell-scroll'>{chips}</div></td>"
-                    )
-            body_rows.append(f"<tr>{''.join(row_cells)}</tr>")
-
-        matrix_html = f"""
-        <style>
-        .cal-wrap {{
-            max-height: 600px;
-            overflow: auto;
-            border: 1px solid rgba(148, 163, 184, 0.25);
-            border-radius: 8px;
-        }}
-        .cal-grid {{
-            width: 100%;
-            border-collapse: collapse;
-            table-layout: fixed;
-            min-width: {max(680, 140 + 210 * len(matrix_dates))}px;
-        }}
-        .cal-grid th, .cal-grid td {{
-            border: 1px solid rgba(148, 163, 184, 0.2);
-            padding: 6px;
-            vertical-align: top;
-            text-align: left;
-        }}
-        .cal-grid thead th {{
-            position: sticky;
-            top: 0;
-            background: #131C31;
-            color: #E2E8F0;
-            z-index: 2;
-            font-size: 0.85rem;
-        }}
-        .slot-col {{
-            width: 120px;
-            font-weight: 600;
-            font-size: 0.82rem;
-            white-space: nowrap;
-        }}
-        .empty-cell {{
-            color: #64748B;
-            text-align: center !important;
-            font-size: 0.8rem;
-        }}
-        .cell-scroll {{
-            max-height: 150px;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }}
-        .exam-chip {{
-            background: rgba(37, 99, 235, 0.16);
-            border-left: 3px solid #2563EB;
-            border-radius: 4px;
-            padding: 4px 6px;
-        }}
-        .exam-title {{
-            font-weight: 600;
-            font-size: 0.8rem;
-            line-height: 1.2;
-            word-break: break-word;
-        }}
-        .exam-meta {{
-            font-size: 0.72rem;
-            opacity: 0.85;
-            margin-top: 2px;
-            word-break: break-word;
-        }}
-        </style>
-        <div class="cal-wrap">
-            <table class="cal-grid">
-                <thead><tr><th>Time</th>{header_cells}</tr></thead>
-                <tbody>{''.join(body_rows)}</tbody>
-            </table>
-        </div>
-        """
-        st.markdown(matrix_html, unsafe_allow_html=True)
-
-with calendar_tab:
+with workload_tab:
     st.caption(
         "Multi-day summary of exam counts, student load, and rooms used—best for spotting busy or empty days."
     )
@@ -465,7 +403,9 @@ with calendar_tab:
                 for part in str(value).split(",")
                 if part.strip()
             }
-            morning_c = int((day_df["Start"] < "12:00").sum())
+            morning_c = int(
+                (pd.to_datetime(day_df["Start"], errors="coerce").dt.hour < 12).sum()
+            )
             afternoon_c = len(day_df) - morning_c
             cal_rows.append(
                 {
@@ -477,32 +417,79 @@ with calendar_tab:
                     "Rooms Used": len(day_rooms),
                 }
             )
-        st.dataframe(cal_rows, width="stretch", hide_index=True)
+        workload_df = pd.DataFrame(cal_rows)
+        st.dataframe(
+            workload_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Exams": st.column_config.NumberColumn("Exams", format="%d"),
+                "Morning": st.column_config.NumberColumn("Morning", format="%d"),
+                "Afternoon": st.column_config.NumberColumn("Afternoon", format="%d"),
+                "Total Students": st.column_config.NumberColumn("Students", format="%d"),
+                "Rooms Used": st.column_config.NumberColumn("Rooms", format="%d"),
+            },
+        )
 
 with table_tab:
-    st.caption(f"Displaying {len(filtered)} examination record(s).")
-    if selected_grouping == "None":
-        st.dataframe(filtered, width="stretch", hide_index=True)
-    else:
-        group_by = (
-            "cohort" if selected_grouping == "By cohort" else "section"
+    st.caption("Select one row to inspect the examination brief below. Sort any column to audit the schedule.")
+    display_columns = [
+        "Date",
+        "Start",
+        "End",
+        "Exam ID",
+        "Examination",
+        "Department",
+        "Year",
+        "Sections",
+        "Rooms",
+        "Students",
+        "Status",
+    ]
+    schedule_event = st.dataframe(
+        filtered[display_columns].sort_values(["Date", "Start", "Examination"]),
+        width="stretch",
+        hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
+        key="timetable_selection",
+        column_config={
+            "Examination": st.column_config.TextColumn("Examination", pinned=True),
+            "Students": st.column_config.NumberColumn("Students", format="%d"),
+            "Sections": st.column_config.TextColumn("Sections", width="large"),
+            "Rooms": st.column_config.TextColumn("Rooms", width="medium"),
+        },
+    )
+    if schedule_event.selection.rows:
+        selected_exam = (
+            filtered[display_columns]
+            .sort_values(["Date", "Start", "Examination"])
+            .iloc[schedule_event.selection.rows[0]]
         )
-        groupings = build_timetable_groupings(problem, group_by)
-        shown = 0
-        for grouping in groupings:
-            group_df = filtered[
-                filtered["Exam ID"].isin(grouping.examination_ids)
-            ]
-            if group_df.empty:
-                continue
-            shown += 1
-            with st.expander(
-                f"{grouping.label} ({len(group_df)} record(s))",
-                expanded=shown == 1,
-            ):
-                st.dataframe(group_df, width="stretch", hide_index=True)
-        if shown == 0:
-            st.info("No examination records match the active filters.")
+        st.subheader("Selected examination", icon=":material/fact_check:")
+        with st.container(border=True):
+            detail_a, detail_b, detail_c = st.columns(3)
+            detail_a.metric(
+                "When",
+                f"{selected_exam['Date']} · "
+                f"{selected_exam['Start']}–{selected_exam['End']}",
+            )
+            detail_b.metric(
+                "Cohort",
+                f"{selected_exam['Department']} · Year {selected_exam['Year']}",
+            )
+            detail_c.metric("Attendance", int(selected_exam["Students"]))
+            st.markdown(
+                f"**{selected_exam['Examination']}** · `{selected_exam['Exam ID']}`"
+            )
+            st.write(
+                f"**Sections:** "
+                f"{selected_exam['Sections'] or 'No enrolled sections'}"
+            )
+            st.write(
+                f"**Rooms:** "
+                f"{selected_exam['Rooms'] or 'No room allocation required'}"
+            )
 
 st.write("")
 st.subheader("Room Occupancy Timeline")

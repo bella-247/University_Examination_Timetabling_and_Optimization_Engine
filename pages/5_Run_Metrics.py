@@ -7,10 +7,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from scheduler.ui.formatting import (
-    optimization_history_dataframe,
-    room_occupancy_dataframe,
-)
+from scheduler.ui.formatting import room_occupancy_dataframe
 from scheduler.ui.state import (
     get_latest_run,
     get_problem,
@@ -80,26 +77,43 @@ with obj_tab:
     st.caption(
         "Soft-constraint penalty breakdown and Simulated Annealing convergence."
     )
-    breakdown = evaluation.objective_breakdown
-    obj_cols = st.columns(5)
+    obj_cols = st.columns(6)
     obj_metrics = [
-        ("Total", f"{breakdown.total:.4f}"),
-        ("Consecutive", f"{breakdown.consecutive_penalty:.4f}"),
-        ("Excessive Gap", f"{breakdown.excessive_gap_penalty:.4f}"),
-        ("Daily Load", f"{breakdown.daily_load_penalty:.4f}"),
-        ("Utilization Cost", f"{breakdown.utilization_cost:.4f}"),
+        ("Total", f"{evaluation.objective_total:.4f}"),
+        ("Fairness", f"{evaluation.fairness:.4f}"),
+        ("Utilization", f"{evaluation.utilization:.4f}"),
+        ("Fragmentation", f"{evaluation.fragmentation:.4f}"),
+        ("Convenience", f"{evaluation.convenience:.4f}"),
+        ("Compactness", f"{evaluation.compactness:.4f}"),
     ]
     for col, (lbl, val) in zip(obj_cols, obj_metrics):
         col.metric(lbl, val, border=True)
 
-    history_df = optimization_history_dataframe(run.optimization_result)
-    if history_df.empty:
+    optimization = run.optimization_result
+    if optimization is None or not optimization.history:
         st.info("No Simulated Annealing optimization history recorded for this run.")
     else:
+        history_df = pd.DataFrame(
+            [
+                {
+                    "Iteration": entry.iteration,
+                    "Current Cost": entry.current_cost,
+                    "Best-so-far Cost": entry.best_cost,
+                    "Temperature": entry.temperature,
+                    "Event": entry.event,
+                    "Move Type": entry.move_type or "",
+                }
+                for entry in optimization.history
+            ]
+        )
+        step = max(1, len(history_df) // 500)
+        chart_df = pd.concat(
+            [history_df.iloc[::step], history_df.tail(1)]
+        ).drop_duplicates(subset=["Iteration"])
         fig = px.line(
-            history_df,
+            chart_df,
             x="Iteration",
-            y=["Current Cost", "Best Cost"],
+            y=["Current Cost", "Best-so-far Cost"],
             title="Simulated Annealing Convergence",
         )
         st.plotly_chart(fig, width="stretch")
