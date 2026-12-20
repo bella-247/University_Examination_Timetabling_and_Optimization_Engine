@@ -25,6 +25,12 @@ results_page = st.Page(
     icon=":material/calendar_view_week:",
 )
 
+run_metrics_page = st.Page(
+    "pages/5_Run_Metrics.py",
+    title="Run Metrics",
+    icon=":material/speed:",
+)
+
 evaluation_page = st.Page(
     "pages/4_Evaluation.py",
     title="Evaluation",
@@ -42,6 +48,7 @@ def get_navigation():
             ],
             "Analysis": [
                 results_page,
+                run_metrics_page,
                 evaluation_page,
             ],
         }

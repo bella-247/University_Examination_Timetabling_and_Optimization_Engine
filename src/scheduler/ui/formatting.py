@@ -152,7 +152,7 @@ def cohort_membership_dataframe(dataset) -> pd.DataFrame:
     return pd.DataFrame(
         [
             {
-                "Cohort": view.cohort_key,
+                "Cohort": f"{view.cohort_key[0]} · Year {view.cohort_key[1]}",
                 "Department": view.department_id,
                 "Academic year": view.academic_year,
                 "Sections": ", ".join(view.section_ids),
