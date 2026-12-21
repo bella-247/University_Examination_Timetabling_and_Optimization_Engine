@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass
+from datetime import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable
@@ -39,7 +40,7 @@ _POLICY_STATUS_STYLES = {
     "UNVERIFIED": ("Unverified", "orange"),
     "UNVERIFIABLE": ("Unverifiable", "orange"),
     "DENIED": ("Denied", "red"),
-    "NOT_REQUIRED": ("Not required", "gray"),
+    "NOT_REQUIRED": ("No room sharing", "gray"),
 }
 
 
@@ -239,7 +240,6 @@ def cohort_membership_dataframe(dataset) -> pd.DataFrame:
                 "Academic year": view.academic_year,
                 "Sections": ", ".join(view.section_ids),
                 "Students": len(view.student_ids),
-                "Student IDs": ", ".join(view.student_ids),
                 "Examinations": ", ".join(view.examination_ids),
             }
             for view in build_cohort_membership_views(dataset)
@@ -256,7 +256,6 @@ def section_membership_dataframe(dataset) -> pd.DataFrame:
                 "Department": view.department_id,
                 "Academic year": view.academic_year,
                 "Students": len(view.student_ids),
-                "Student IDs": ", ".join(view.student_ids),
                 "Examinations": ", ".join(view.examination_ids),
             }
             for view in build_section_membership_views(dataset)
@@ -270,20 +269,24 @@ def time_period_status_dataframe(dataset) -> pd.DataFrame:
             {
                 "Period ID": view.period_id,
                 "Period name": view.period_name,
-                "Start": view.start_time,
-                "End": view.end_time,
+                "Start": time.fromisoformat(view.start_time).strftime("%H:%M"),
+                "End": time.fromisoformat(view.end_time).strftime("%H:%M"),
                 "Referenced": view.referenced,
                 "Immutable": view.immutable,
-                "Status": view.status,
+                "Status": (
+                    "Immutable (referenced)"
+                    if view.referenced and view.immutable
+                    else "Unreferenced"
+                ),
                 "Resolved intervals": view.resolved_interval_count,
                 "Timeslots": ", ".join(view.timeslot_ids),
                 "Earliest resolved start": (
-                    view.earliest_start.isoformat()
+                    view.earliest_start.strftime("%Y-%m-%d %H:%M")
                     if view.earliest_start is not None
                     else ""
                 ),
                 "Latest resolved end": (
-                    view.latest_end.isoformat()
+                    view.latest_end.strftime("%Y-%m-%d %H:%M")
                     if view.latest_end is not None
                     else ""
                 ),
@@ -300,8 +303,8 @@ def room_occupancy_dataframe(problem, timetable) -> pd.DataFrame:
                 "Room ID": entry.room_id,
                 "Room name": entry.room_name,
                 "Date": entry.date.isoformat(),
-                "Start": entry.start_at.isoformat(sep=" "),
-                "End": entry.end_at.isoformat(sep=" "),
+                "Start": entry.start_at.strftime("%H:%M"),
+                "End": entry.end_at.strftime("%H:%M"),
                 "Timeslot": entry.timeslot_id,
                 "Exam ID": entry.examination_id,
                 "Examination": entry.examination_name,

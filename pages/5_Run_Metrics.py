@@ -42,7 +42,7 @@ if problem is None or run is None:
     )
     st.page_link(
         "pages/3_Results.py",
-        label="Open Timetable",
+        label="Open timetable",
         icon=":material/calendar_view_week:",
     )
     st.page_link(
@@ -137,7 +137,7 @@ if active_view == "Objective & optimization":
                 "Compactness penalty component.",
             ),
         ],
-        columns=3,
+        columns=5,
     )
 
     history_df = optimization_history_dataframe(run.optimization_result)

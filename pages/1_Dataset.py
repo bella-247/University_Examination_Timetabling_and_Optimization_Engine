@@ -77,8 +77,8 @@ st.caption(
     "Create a reproducible small synthetic dataset to explore the workflow."
 )
 with st.container(border=True):
-    col1, col2, col3 = st.columns(3)
-    with col1:
+    row_one = st.columns(3)
+    with row_one[0]:
         department_count = st.number_input(
             "Departments",
             min_value=1,
@@ -87,6 +87,7 @@ with st.container(border=True):
             step=1,
             key="dataset_demo_departments",
         )
+    with row_one[1]:
         sections_per_department = st.number_input(
             "Sections per department",
             min_value=1,
@@ -95,6 +96,7 @@ with st.container(border=True):
             step=1,
             key="dataset_demo_sections_per_department",
         )
+    with row_one[2]:
         students_per_section = st.number_input(
             "Students per section",
             min_value=1,
@@ -103,7 +105,8 @@ with st.container(border=True):
             step=1,
             key="dataset_demo_students_per_section",
         )
-    with col2:
+    row_two = st.columns(3)
+    with row_two[0]:
         examinations_per_department = st.number_input(
             "Examinations per department",
             min_value=1,
@@ -112,6 +115,7 @@ with st.container(border=True):
             step=1,
             key="dataset_demo_examinations_per_department",
         )
+    with row_two[1]:
         room_count = st.number_input(
             "Rooms",
             min_value=1,
@@ -120,6 +124,7 @@ with st.container(border=True):
             step=1,
             key="dataset_demo_rooms",
         )
+    with row_two[2]:
         scheduling_days = st.number_input(
             "Scheduling days",
             min_value=1,
@@ -128,7 +133,11 @@ with st.container(border=True):
             step=1,
             key="dataset_demo_scheduling_days",
         )
-    with col3:
+    footer_left, footer_right = st.columns(
+        [1, 2],
+        vertical_alignment="bottom",
+    )
+    with footer_left:
         seed = st.number_input(
             "Random seed",
             min_value=0,
@@ -137,29 +146,30 @@ with st.container(border=True):
             step=1,
             key="dataset_demo_seed",
         )
-        st.write("")
-        st.write("")
-        if st.button(
-            "Generate and load demo dataset",
-            key="dataset_generate_demo",
-        ):
-            try:
-                demo_dataset = DatasetService.create_synthetic(
-                    department_count=int(department_count),
-                    sections_per_department=int(sections_per_department),
-                    students_per_section=int(students_per_section),
-                    examinations_per_department=int(
-                        examinations_per_department
-                    ),
-                    room_count=int(room_count),
-                    scheduling_days=int(scheduling_days),
-                    seed=int(seed),
-                )
-                set_dataset(demo_dataset)
-                st.success("Demo dataset generated and loaded.")
-                st.rerun()
-            except ValueError as error:
-                st.error(f"Unable to generate demo dataset: {error}")
+    with footer_right:
+        with st.container(horizontal=True, horizontal_alignment="right"):
+            generate_demo = st.button(
+                "Generate and load demo dataset",
+                key="dataset_generate_demo",
+            )
+    if generate_demo:
+        try:
+            demo_dataset = DatasetService.create_synthetic(
+                department_count=int(department_count),
+                sections_per_department=int(sections_per_department),
+                students_per_section=int(students_per_section),
+                examinations_per_department=int(
+                    examinations_per_department
+                ),
+                room_count=int(room_count),
+                scheduling_days=int(scheduling_days),
+                seed=int(seed),
+            )
+            set_dataset(demo_dataset)
+            st.success("Demo dataset generated and loaded.")
+            st.rerun()
+        except ValueError as error:
+            st.error(f"Unable to generate demo dataset: {error}")
 
 if dataset is None:
     st.info(
@@ -380,12 +390,12 @@ resources = {
                     else ""
                 ),
                 "Start": (
-                    periods[item.period_id].start_time.isoformat()
+                    periods[item.period_id].start_time.strftime("%H:%M")
                     if item.period_id in periods
                     else ""
                 ),
                 "End": (
-                    periods[item.period_id].end_time.isoformat()
+                    periods[item.period_id].end_time.strftime("%H:%M")
                     if item.period_id in periods
                     else ""
                 ),

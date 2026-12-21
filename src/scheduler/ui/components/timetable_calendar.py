@@ -556,6 +556,15 @@ _CALENDAR_CSS = """
   white-space: nowrap;
 }
 
+.tt-card-dept {
+  opacity: 0.82;
+}
+
+.tt-card-code {
+  font-family: var(--st-code-font);
+  font-weight: 700;
+}
+
 .tt-card-agenda {
   margin: 0;
   padding: 11px 12px 11px 13px;
@@ -1178,16 +1187,19 @@ export default function (component) {
         makeElement("span", "tt-card-meta", event.room_summary),
       );
     } else {
-      card.append(
-        makeElement("span", "tt-card-title", event.name),
-        makeElement("span", "tt-card-time", timeRange(event)),
-        makeElement(
-          "span",
-          "tt-card-meta",
-          `${event.department_id} · ${event.student_count} ${
+      const departmentLine = makeElement("span", "tt-card-meta tt-card-dept");
+      departmentLine.append(
+        makeElement("span", "tt-card-code", event.department_id),
+        document.createTextNode(
+          ` · ${event.student_count} ${
             event.student_count === 1 ? "student" : "students"
           }`,
         ),
+      );
+      card.append(
+        makeElement("span", "tt-card-title", event.name),
+        makeElement("span", "tt-card-time", timeRange(event)),
+        departmentLine,
         makeElement("span", "tt-card-meta", event.room_summary),
       );
     }

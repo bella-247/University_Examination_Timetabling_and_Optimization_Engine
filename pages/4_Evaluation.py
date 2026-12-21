@@ -15,7 +15,6 @@ from scheduler.ui.charts import (
 )
 from scheduler.ui.components.metric_card import MetricSpec, render_metric_grid
 from scheduler.ui.components.page_header import render_page_header
-from scheduler.ui.components.status_badge import render_status_badge
 from scheduler.ui.formatting import (
     bytes_from_exporter,
     evaluation_row,
@@ -342,35 +341,21 @@ else:
 
 if latest_run is not None and not comparison_runs:
     st.subheader("Latest scheduling run", icon=":material/history:")
-    with st.container(horizontal=True):
-        render_status_badge(latest_run.status)
-        render_status_badge(
-            latest_run.evaluation.policy_status,
-            kind="policy",
-        )
-    render_metric_grid(
-        [
-            MetricSpec(
-                "Objective total",
-                f"{latest_run.evaluation.objective_total:.4f}",
-                "Combined soft-constraint penalty; lower is better.",
-            ),
-            MetricSpec(
-                "Hard violations",
-                latest_run.evaluation.hard_violation_count,
-                "Independent hard-constraint violations.",
-            ),
-            MetricSpec(
-                "Scheduled",
-                latest_run.evaluation.scheduled_examinations,
-                "Examinations placed in the latest timetable.",
-            ),
-            MetricSpec(
-                "Runtime",
-                f"{latest_run.evaluation.execution_time_seconds:.4f} s",
-                "Latest run runtime.",
-            ),
-        ]
+    st.caption(
+        f"Algorithm: **{latest_run.algorithm}** · "
+        f"Status: **{scheduling_status_style(latest_run.status).label}** · "
+        f"Policy: "
+        f"**{policy_status_style(latest_run.evaluation.policy_status).label}**"
+        f" · Objective total: **{latest_run.evaluation.objective_total:.4f}**"
+        f" · Hard violations: **{latest_run.evaluation.hard_violation_count}**"
+        f" · Scheduled: **{latest_run.evaluation.scheduled_examinations}**"
+        f" · Runtime: "
+        f"**{latest_run.evaluation.execution_time_seconds:.4f} s**"
+    )
+    st.page_link(
+        "pages/5_Run_Metrics.py",
+        label="Open run metrics",
+        icon=":material/speed:",
     )
     with st.expander("View full latest-run metrics"):
         st.dataframe(

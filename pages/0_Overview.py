@@ -118,11 +118,6 @@ with activity_col:
             )
             if latest_run.reason:
                 st.caption(latest_run.reason)
-            st.page_link(
-                "pages/3_Results.py",
-                label="Open timetable",
-                icon=":material/calendar_view_week:",
-            )
 
 with readiness_col:
     st.subheader("Readiness", icon=":material/checklist:")
@@ -194,7 +189,7 @@ elif latest_run is None:
     )
     st.page_link(
         "pages/3_Results.py",
-        label="Open Timetable",
+        label="Open timetable",
         icon=":material/calendar_view_week:",
     )
 else:
@@ -206,7 +201,7 @@ else:
     with action_col:
         st.page_link(
             "pages/3_Results.py",
-            label="Open Timetable",
+            label="Open timetable",
             icon=":material/calendar_view_week:",
         )
     with secondary_col:

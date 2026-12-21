@@ -216,8 +216,26 @@ def _clear_timetable_filters() -> None:
     st.session_state["timetable_show_unscheduled"] = True
 
 
-with st.container():
-    st.markdown("**Timetable filters**")
+_timetable_filter_count = sum(
+    [
+        st.session_state.get("timetable_day", "all") != "all",
+        bool(st.session_state.get("timetable_departments")),
+        bool(st.session_state.get("timetable_years")),
+        bool(st.session_state.get("timetable_sections")),
+        bool(st.session_state.get("timetable_rooms")),
+        st.session_state.get("timetable_show_unscheduled", True) is False,
+    ]
+)
+_filter_label = (
+    f"Timetable filters · {_timetable_filter_count} active"
+    if _timetable_filter_count
+    else "Timetable filters"
+)
+with st.expander(
+    _filter_label,
+    expanded=bool(_timetable_filter_count),
+    icon=":material/filter_alt:",
+):
     st.caption(
         "Day and room filters apply to placed examinations. The unscheduled "
         "tray follows department, year, and section filters."

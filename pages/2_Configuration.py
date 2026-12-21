@@ -148,12 +148,13 @@ if existing is not None and existing.room_sharing.allowed_pairs:
         f"{first}:{second}"
         for first, second in existing.room_sharing.allowed_pairs
     )
-allowed_pairs_text = st.text_input(
-    "Allowed exam pairs",
-    value=default_pairs_text,
-    disabled=selected_mode is not RoomSharingPolicyMode.ALLOWED_PAIRS,
-    help="Comma-separated pairs such as D001-EX001:D001-EX002.",
-)
+allowed_pairs_text = default_pairs_text
+if selected_mode is RoomSharingPolicyMode.ALLOWED_PAIRS:
+    allowed_pairs_text = st.text_input(
+        "Allowed exam pairs",
+        value=default_pairs_text,
+        help="Comma-separated pairs such as D001-EX001:D001-EX002.",
+    )
 st.caption(
     "Selecting a policy records a user-provided configuration choice; it does "
     "not claim independent university approval."
@@ -197,6 +198,7 @@ with st.container(border=True):
             max_value=1_000_000.0,
             value=float(sa_defaults.initial_temperature),
             step=1.0,
+            format="%.3f",
         )
         minimum_temperature = st.number_input(
             "Minimum temperature",
@@ -204,7 +206,7 @@ with st.container(border=True):
             max_value=1_000_000.0,
             value=float(sa_defaults.minimum_temperature),
             step=0.1,
-            format="%.4f",
+            format="%.3f",
         )
     with col2:
         cooling_rate = st.number_input(
@@ -468,6 +470,6 @@ if saved is not None:
         )
         st.page_link(
             "pages/3_Results.py",
-            label="Open Timetable",
+            label="Open timetable",
             icon=":material/calendar_view_week:",
         )

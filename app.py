@@ -12,6 +12,21 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+st.markdown(
+    """
+    <style>
+    [data-testid="stSidebarContent"] {
+        display: flex;
+        flex-direction: column;
+    }
+    [data-testid="stSidebarHeader"] { order: 0; flex: 0 0 auto; }
+    [data-testid="stSidebarUserContent"] { order: 1; flex: 0 0 auto; }
+    [data-testid="stSidebarNav"] { order: 2; flex: 0 0 auto; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 from scheduler.ui.navigation import get_navigation
 
 with st.sidebar:

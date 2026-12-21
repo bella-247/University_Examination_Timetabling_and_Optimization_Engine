@@ -137,8 +137,12 @@ def test_cohort_and_section_membership_views_derive_read_only_membership():
     assert sections["S1"].examination_ids == ("EX1",)
     assert sections["S2"].examination_ids == ("EX1",)
     assert sections["S4"].examination_ids == ("EX3",)
-    assert not cohort_membership_dataframe(problem.dataset).empty
-    assert not section_membership_dataframe(problem.dataset).empty
+    cohort_frame = cohort_membership_dataframe(problem.dataset)
+    section_frame = section_membership_dataframe(problem.dataset)
+    assert not cohort_frame.empty
+    assert not section_frame.empty
+    assert "Student IDs" not in cohort_frame.columns
+    assert "Student IDs" not in section_frame.columns
 
 
 def test_referenced_period_status_reports_immutability_and_resolved_intervals():
@@ -157,8 +161,17 @@ def test_referenced_period_status_reports_immutability_and_resolved_intervals():
     assert statuses["P2"].referenced
     frame = time_period_status_dataframe(problem.dataset)
     assert list(frame["Status"]) == [
-        "REFERENCED_IMMUTABLE",
-        "REFERENCED_IMMUTABLE",
+        "Immutable (referenced)",
+        "Immutable (referenced)",
+    ]
+    assert list(frame["Start"]) == ["09:00", "13:00"]
+    assert list(frame["Earliest resolved start"]) == [
+        "2027-01-10 09:00",
+        "2027-01-10 13:00",
+    ]
+    assert list(frame["Latest resolved end"]) == [
+        "2027-01-10 12:00",
+        "2027-01-10 16:00",
     ]
 
 
@@ -218,6 +231,8 @@ def test_room_occupancy_timeline_reports_actual_intervals_overlaps_and_capacity(
     assert second.overlapping_examination_ids == ()
     frame = room_occupancy_dataframe(problem, timetable)
     assert list(frame["Exam ID"]) == ["EX1", "EX2"]
+    assert list(frame["Start"]) == ["09:00", "09:00"]
+    assert list(frame["End"]) == ["11:00", "11:00"]
     assert frame["Within usable capacity"].all()
 
 
@@ -494,7 +509,7 @@ def test_scheduling_status_style_maps_every_status(status, label, tone):
         ("UNVERIFIED", "Unverified", "orange"),
         ("UNVERIFIABLE", "Unverifiable", "orange"),
         ("DENIED", "Denied", "red"),
-        ("NOT_REQUIRED", "Not required", "gray"),
+        ("NOT_REQUIRED", "No room sharing", "gray"),
         ("FUTURE", "Future", "gray"),
     ],
 )

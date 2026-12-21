@@ -60,3 +60,6 @@ def test_timetable_scripts_render_new_views_and_support_tab_keyboard_navigation(
         "renderLoadMap();",
     ):
         assert fragment in _CALENDAR_JS
+    assert ".tt-card-dept" in _CALENDAR_CSS
+    assert "tt-card-meta tt-card-dept" in _CALENDAR_JS
+    assert "tt-card-code" in _CALENDAR_JS
