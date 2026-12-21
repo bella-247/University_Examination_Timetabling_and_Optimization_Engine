@@ -342,7 +342,7 @@ The Streamlit UI implements the following screens.
 
 ### Overview
 
-Displays dataset and latest-run metrics, completion progress, recent activity, system readiness for dataset/configuration/engine/results, and navigation links to the other pages.
+Displays dataset and latest-run metrics, completion progress, recent activity, system readiness for dataset/configuration/engine/results, navigation links to the other pages, and a one-click default demo quick start (generate demo dataset, save default configuration, run scheduler, open Timetable) when the workspace is empty.
 
 ### Dataset Section
 
@@ -350,6 +350,7 @@ Implemented:
 
 - Upload and structural validation of JSON datasets; CSV uploads are intentionally rejected.
 - Reproducible synthetic demo dataset generation with configurable department, section, student, examination, room, day, and seed counts.
+- Capacity pre-check comparing aggregate usable seat-slots with total student-exam sittings, plus largest examination enrollment with largest usable room, flagging aggregate shortfalls and room-splitting needs.
 - Structural errors and semantic issue reporting.
 - Statistics for departments, sections, students, examinations, rooms, time periods, timeslots, enrollments, and zero-enrollment examinations.
 - Explicit zero-enrollment examination notice listing affected examination IDs.
@@ -379,6 +380,7 @@ Implemented:
 
 - Timetable visualization tabs in a read-only CCv2 component: calendar grid (day columns across configured periods with actual resolved times, examination cards, department colors, academic year, student counts, and room names), actual-time timeline, day × period load map, agenda, and room occupancy board.
 - Filters for day, department, academic year, section, room, and unscheduled visibility, plus a clear-filters action; options derive from the full dataset and latest schedule.
+- Peak concurrent demand summary above the calendar: busiest day and period, student count, usable capacity, and utilization percentage.
 - Floating absolute-positioned inspector overlay with hover/focus preview, click or keyboard pinning, `Esc` dismissal, reduced-motion support, an agenda fallback for narrow screens, an unscheduled tray, and explicit unresolved-placement reporting.
 - Configured run control using the saved algorithm and SA settings; scheduling status, policy status, objective/hard-violation/runtime metrics, and zero-enrollment notices.
 - Read-only schedule table with resolved times, rooms, student counts, and cohort/section context.
@@ -390,6 +392,7 @@ Implemented:
 Implemented:
 
 - Latest-run status and policy badges with objective total, hard violations, scheduled count, runtime, search nodes, SA iterations, and allocation calls.
+- Peak-demand summary and student-load summary (average exams per active student-day, maximum exams for one student in a day, and same-day consecutive pairs).
 - Objective component metrics and a Simulated Annealing convergence chart/table when optimization history exists.
 - Room occupancy timeline with room filter and usable-capacity warnings.
 - Independent constraint validation status and violation table, reported separately from solver status.

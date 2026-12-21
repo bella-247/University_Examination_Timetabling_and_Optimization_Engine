@@ -5,7 +5,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import streamlit as st
 
-from scheduler.services import summarize_dataset
+from scheduler.infrastructure import EngineConfiguration
+from scheduler.services import (
+    DatasetService,
+    SchedulingService,
+    summarize_dataset,
+)
 from scheduler.ui.components.metric_card import MetricSpec, render_metric_grid
 from scheduler.ui.components.page_header import render_page_header
 from scheduler.ui.components.status_badge import render_status_badge
@@ -15,6 +20,9 @@ from scheduler.ui.state import (
     get_dataset,
     get_latest_run,
     initialize_state,
+    save_configuration,
+    set_dataset,
+    set_latest_run,
 )
 
 initialize_state()
@@ -67,28 +75,28 @@ render_metric_grid(
 )
 
 with st.container(border=True):
-    progress_col, percent_col = st.columns(
+    progress_header, percent_col = st.columns(
         [4, 1],
         vertical_alignment="center",
     )
-    with progress_col:
+    with progress_header:
         st.markdown("**Scheduling progress**")
-        st.progress(completion)
-        if latest_run is not None:
-            st.caption(
-                f"{scheduled_exams} of {total_exams} examinations assigned "
-                f"in the latest run "
-                f"({scheduling_status_style(latest_run.status).label})."
-            )
-        elif dataset is not None:
-            st.caption(
-                "Dataset loaded. Save a configuration and run the scheduler "
-                "to populate the timetable."
-            )
-        else:
-            st.caption("No dataset loaded yet.")
     with percent_col:
-        st.metric("Completion", f"{completion:.0%}")
+        st.markdown(f"**{completion:.0%}**")
+    st.progress(completion)
+    if latest_run is not None:
+        st.caption(
+            f"{scheduled_exams} of {total_exams} examinations assigned "
+            f"in the latest run "
+            f"({scheduling_status_style(latest_run.status).label})."
+        )
+    elif dataset is not None:
+        st.caption(
+            "Dataset loaded. Save a configuration and run the scheduler "
+            "to populate the timetable."
+        )
+    else:
+        st.caption("No dataset loaded yet.")
 
 activity_col, readiness_col = st.columns(2, gap="large")
 with activity_col:
@@ -161,8 +169,45 @@ with readiness_col:
 
 st.subheader("Next step", icon=":material/arrow_forward:")
 if dataset is None:
+    with st.container(border=True):
+        st.markdown("**Quick start · default demo**")
+        st.caption(
+            "Generate the default demo dataset, save the default engine "
+            "configuration, and run the scheduler in one step."
+        )
+        quick_start_clicked = st.button(
+            "Load demo & run",
+            icon=":material/bolt:",
+            type="primary",
+            key="overview_quick_start",
+        )
+    if quick_start_clicked:
+        try:
+            demo_dataset = DatasetService.create_synthetic(
+                department_count=2,
+                sections_per_department=2,
+                students_per_section=10,
+                examinations_per_department=2,
+                room_count=3,
+                scheduling_days=3,
+                seed=7,
+            )
+            configuration = EngineConfiguration()
+            problem = configuration.build_problem(demo_dataset)
+            with st.spinner("Loading demo dataset and running scheduler..."):
+                result = SchedulingService(problem, configuration).run(
+                    algorithm=configuration.algorithm,
+                    optimize=configuration.enable_simulated_annealing,
+                )
+        except Exception as error:
+            st.error(f"Quick start failed: {error}")
+        else:
+            set_dataset(demo_dataset)
+            save_configuration(configuration, problem)
+            set_latest_run(result)
+            st.switch_page("pages/3_Results.py")
     st.info(
-        "Start by loading a JSON dataset or generating a demo dataset.",
+        "Or load a JSON dataset or generate a custom demo dataset.",
         title="Load a dataset",
     )
     st.page_link(

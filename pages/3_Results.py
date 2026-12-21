@@ -25,6 +25,7 @@ from scheduler.ui.components.timetable_calendar import (
 from scheduler.ui.formatting import (
     bytes_from_exporter,
     json_bytes,
+    peak_demand_caption,
     scheduling_status_style,
     timetable_dataframe,
 )
@@ -146,7 +147,9 @@ if not (run.ok and run.feasible):
         failure_message,
         title=f"{scheduling_status_style(run.status).label}: run needs attention",
     )
-elif run.reason_code:
+elif run.reason_code and (
+    run.validation_report.has_unverified_policy or run.reason
+):
     st.caption(f"Reason code: {run.reason_code}")
 if run.validation_report.has_unverified_policy:
     st.warning(
@@ -401,6 +404,8 @@ with clear_col:
 focus_room_id = (
     selected_rooms[0] if len(selected_rooms) == 1 else None
 )
+if calendar_view.peak_demand is not None:
+    st.caption(peak_demand_caption(calendar_view.peak_demand))
 render_timetable_calendar(
     calendar_view,
     events=visible_events,

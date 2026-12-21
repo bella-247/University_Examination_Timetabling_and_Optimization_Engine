@@ -6,12 +6,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import pandas as pd
 import streamlit as st
 
+from scheduler.services import (
+    build_peak_demand_summary,
+    build_student_load_summary,
+)
 from scheduler.ui.components.metric_card import MetricSpec, render_metric_grid
 from scheduler.ui.components.page_header import render_page_header
 from scheduler.ui.components.status_badge import render_status_badge
 from scheduler.ui.formatting import (
     optimization_history_dataframe,
+    peak_demand_caption,
     room_occupancy_dataframe,
+    student_load_caption,
     validation_violations_dataframe,
 )
 from scheduler.ui.state import (
@@ -89,6 +95,10 @@ render_metric_grid(
     ]
 )
 
+peak_demand = build_peak_demand_summary(problem, run.timetable)
+if peak_demand is not None:
+    st.caption(peak_demand_caption(peak_demand))
+
 active_view = (
     st.segmented_control(
         "Run metrics view",
@@ -139,6 +149,9 @@ if active_view == "Objective & optimization":
         ],
         columns=5,
     )
+
+    student_load = build_student_load_summary(problem, run.timetable)
+    st.caption(student_load_caption(student_load))
 
     history_df = optimization_history_dataframe(run.optimization_result)
     if history_df.empty:
@@ -269,8 +282,3 @@ else:
             hide_index=True,
             alt="Independent constraint violations for the latest run.",
         )
-
-st.caption(
-    "Objective totals are lower-is-better. Independent validation is "
-    "reported separately from solver status."
-)

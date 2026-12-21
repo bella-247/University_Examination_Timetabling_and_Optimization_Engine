@@ -19,9 +19,12 @@ from scheduler.optimization.simulated_annealing import OptimizationHistoryEntry
 from scheduler.preparation import build_scheduling_problem
 from scheduler.services.presentation_service import (
     build_cohort_membership_views,
+    build_dataset_capacity_precheck,
     build_exam_section_map,
+    build_peak_demand_summary,
     build_room_occupancy_timeline,
     build_section_membership_views,
+    build_student_load_summary,
     build_time_period_status_views,
     build_timetable_calendar_view,
     build_timetable_groupings,
@@ -29,10 +32,12 @@ from scheduler.services.presentation_service import (
 from scheduler.ui.formatting import (
     cohort_membership_dataframe,
     optimization_history_dataframe,
+    peak_demand_caption,
     policy_status_style,
     room_occupancy_dataframe,
     scheduling_status_style,
     section_membership_dataframe,
+    student_load_caption,
     time_period_status_dataframe,
     timetable_dataframe,
 )
@@ -480,6 +485,117 @@ def test_room_occupancy_peak_is_scoped_to_room_and_date():
     assert by_exam["EX2"].room_peak_students == 2
     assert by_exam["EX2"].usable_capacity == 5
     assert by_exam["EX2"].within_usable_capacity
+
+
+def test_dataset_capacity_precheck_aggregates_seat_slots_and_splitting():
+    dataset = make_dataset(
+        examinations=[exam("EX1"), exam("EX2")],
+        rooms=[room("R1", 10), room("R2", 5)],
+        students=[
+            student(f"ST{index}", ["EX1"])
+            for index in range(1, 7)
+        ]
+        + [student("ST7", ["EX2"]), student("ST8", ["EX2"])],
+    )
+
+    precheck = build_dataset_capacity_precheck(dataset, capacity_factor=0.5)
+
+    assert precheck.usable_seat_slots == (5 + 2) * 4
+    assert precheck.student_exam_sittings == 8
+    assert precheck.seat_slot_headroom == 20
+    assert precheck.aggregate_capacity_sufficient
+    assert precheck.largest_exam_enrollment == 6
+    assert precheck.largest_room_usable_capacity == 5
+    assert precheck.requires_room_splitting
+
+    limited = dataset.model_copy(update={"timeslots": dataset.timeslots[:1]})
+    limited_precheck = build_dataset_capacity_precheck(
+        limited,
+        capacity_factor=0.5,
+    )
+    assert limited_precheck.usable_seat_slots == 7
+    assert not limited_precheck.aggregate_capacity_sufficient
+
+
+def test_peak_demand_summary_finds_busiest_date_period_and_utilization():
+    dataset = make_dataset(
+        examinations=[exam("EX1"), exam("EX2"), exam("EX3")],
+        rooms=[room("R1", 20), room("R2", 10)],
+        students=[
+            student("ST1", ["EX1"]),
+            student("ST2", ["EX1"]),
+            student("ST3", ["EX2"]),
+            student("ST4", ["EX2"]),
+            student("ST5", ["EX2"]),
+            student("ST6", ["EX2"]),
+            student("ST7", ["EX3"]),
+            student("ST8", ["EX3"]),
+            student("ST9", ["EX3"]),
+        ],
+        timeslots=[
+            Timeslot(id="TS1", date=date(2027, 1, 10), period_id="P1"),
+            Timeslot(id="TS2", date=date(2027, 1, 10), period_id="P2"),
+            Timeslot(id="TS3", date=date(2027, 1, 11), period_id="P1"),
+        ],
+    )
+    problem = build_scheduling_problem(dataset, capacity_factor=0.5)
+    timetable = Timetable(
+        assignments={"EX1": "TS1", "EX2": "TS2", "EX3": "TS3"},
+    )
+
+    peak = build_peak_demand_summary(problem, timetable)
+    assert peak is not None
+    assert peak.date == date(2027, 1, 10)
+    assert peak.period_id == "P2"
+    assert peak.period_name == "Afternoon"
+    assert peak.student_count == 4
+    assert peak.usable_capacity == 15
+    assert peak.utilization_ratio == pytest.approx(4 / 15)
+    assert (
+        build_timetable_calendar_view(problem, timetable).peak_demand == peak
+    )
+    assert peak_demand_caption(peak) == (
+        "Peak: **Sun 10 Jan** · **Afternoon** · "
+        "4 / 15 usable seats (27%)"
+    )
+    assert build_peak_demand_summary(problem, Timetable()) is None
+
+
+def test_student_load_summary_counts_active_days_max_and_consecutive_pairs():
+    dataset = make_dataset(
+        examinations=[exam("EX1"), exam("EX2"), exam("EX3")],
+        rooms=[room("R1", 20)],
+        students=[
+            student("ST1", ["EX1", "EX2"]),
+            student("ST2", ["EX1", "EX3"]),
+            student("ST3", ["EX2"]),
+        ],
+        timeslots=[
+            Timeslot(id="TS1", date=date(2027, 1, 10), period_id="P1"),
+            Timeslot(id="TS2", date=date(2027, 1, 10), period_id="P2"),
+            Timeslot(id="TS3", date=date(2027, 1, 11), period_id="P1"),
+        ],
+    )
+    problem = build_scheduling_problem(dataset, capacity_factor=0.5)
+    timetable = Timetable(
+        assignments={"EX1": "TS1", "EX2": "TS2", "EX3": "TS3"},
+    )
+
+    load = build_student_load_summary(problem, timetable)
+
+    assert load.students_with_scheduled_exams == 3
+    assert load.average_exams_per_active_day == pytest.approx(5 / 4)
+    assert load.max_exams_per_student_per_day == 2
+    assert load.back_to_back_pairs == 1
+    assert student_load_caption(load) == (
+        "Student load: **1.25** avg exams per active student-day · "
+        "**2** max exams for one student in a day · "
+        "**1** same-day consecutive pair(s)"
+    )
+    empty_load = build_student_load_summary(problem, Timetable())
+    assert empty_load.average_exams_per_active_day == 0.0
+    assert empty_load.max_exams_per_student_per_day == 0
+    assert empty_load.back_to_back_pairs == 0
 
 
 @pytest.mark.parametrize(

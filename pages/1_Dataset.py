@@ -7,7 +7,10 @@ import pandas as pd
 import streamlit as st
 from pydantic import ValidationError
 
-from scheduler.services import DatasetService
+from scheduler.services import (
+    DatasetService,
+    build_dataset_capacity_precheck,
+)
 from scheduler.ui.components.metric_card import MetricSpec, render_metric_grid
 from scheduler.ui.components.page_header import render_page_header
 from scheduler.ui.formatting import (
@@ -197,6 +200,60 @@ render_metric_grid(
         MetricSpec("Enrollments", summary["enrollments"]),
     ]
 )
+
+capacity_precheck = build_dataset_capacity_precheck(
+    dataset,
+    capacity_factor,
+)
+st.subheader("Capacity pre-check", icon=":material/balance:")
+st.caption(
+    "Usable seat-slots are the sum of floor(room capacity × capacity "
+    "factor) across rooms, multiplied by timeslots. Compare them with total "
+    "student-exam sittings before running the scheduler."
+)
+render_metric_grid(
+    [
+        MetricSpec(
+            "Usable seat-slots",
+            capacity_precheck.usable_seat_slots,
+            "Aggregate usable seats available across every timeslot.",
+        ),
+        MetricSpec(
+            "Student-exam sittings",
+            capacity_precheck.student_exam_sittings,
+            "Total examination enrollments that need a seat.",
+        ),
+        MetricSpec(
+            "Largest exam",
+            capacity_precheck.largest_exam_enrollment,
+            "Enrollment count of the largest single examination.",
+        ),
+        MetricSpec(
+            "Largest usable room",
+            capacity_precheck.largest_room_usable_capacity,
+            "Usable capacity of the largest single room.",
+        ),
+    ]
+)
+capacity_notes = []
+if not capacity_precheck.aggregate_capacity_sufficient:
+    capacity_notes.append(
+        "Aggregate usable seat-slots are below total student-exam sittings; "
+        "add rooms or timeslots, or increase the capacity factor."
+    )
+if capacity_precheck.requires_room_splitting:
+    capacity_notes.append(
+        "The largest examination exceeds the largest single room's usable "
+        "capacity and needs room splitting."
+    )
+if capacity_notes:
+    st.warning(" ".join(capacity_notes), title="Capacity pre-check")
+else:
+    st.caption(
+        "Nominal aggregate capacity covers student-exam sittings, and the "
+        "largest examination fits in the largest usable room. Conflicts, "
+        "availability, and timing constraints still apply."
+    )
 
 enrolled_exam_ids = {
     exam_id

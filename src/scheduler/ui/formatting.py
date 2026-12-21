@@ -9,6 +9,8 @@ import pandas as pd
 
 from scheduler.data.exporter import build_timetable_export
 from scheduler.services.presentation_service import (
+    PeakDemandSummary,
+    StudentLoadSummary,
     build_cohort_membership_views,
     build_exam_section_map,
     build_room_occupancy_timeline,
@@ -65,6 +67,25 @@ def policy_status_style(status: Any) -> StatusStyle:
         (code.replace("_", " ").title() or "Unknown", "gray"),
     )
     return StatusStyle(label=label, tone=tone)
+
+
+def peak_demand_caption(peak: PeakDemandSummary) -> str:
+    return (
+        f"Peak: **{peak.date.strftime('%a %d %b')}** · "
+        f"**{peak.period_name}** · "
+        f"{peak.student_count} / {peak.usable_capacity} usable seats "
+        f"({peak.utilization_ratio:.0%})"
+    )
+
+
+def student_load_caption(summary: StudentLoadSummary) -> str:
+    return (
+        f"Student load: **{summary.average_exams_per_active_day:.2f}** avg "
+        "exams per active student-day · "
+        f"**{summary.max_exams_per_student_per_day}** max exams for one "
+        "student in a day · "
+        f"**{summary.back_to_back_pairs}** same-day consecutive pair(s)"
+    )
 
 
 def optimization_history_dataframe(optimization_result: Any) -> pd.DataFrame:
