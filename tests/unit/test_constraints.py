@@ -1,4 +1,6 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
+
+import pytest
 
 from scheduler.constraints.feasibility_checker import FeasibilityChecker
 from scheduler.constraints.room_constraints import availability_covers
@@ -7,11 +9,7 @@ from scheduler.constraints.temporal_constraints import (
 )
 from scheduler.domain.models import (
     DateTimeInterval,
-    Department,
-    Examination,
-    Room,
     Section,
-    Student,
     TimePeriod,
     Timeslot,
 )
@@ -22,7 +20,7 @@ from scheduler.domain.policies import (
 )
 from scheduler.domain.timetable import RoomAllocation, Timetable
 from scheduler.preparation import build_scheduling_problem
-from tests.helpers import basic_dataset, basic_problem, exam, make_dataset, room, student
+from tests.helpers import basic_problem, exam, make_dataset, room, student
 
 
 def test_availability_union_covers_complete_exam_interval():
@@ -51,6 +49,21 @@ def test_availability_union_covers_complete_exam_interval():
     )
     assert availability_covers(room("R3", 10, None), interval)
     assert not availability_covers(room("R4", 10, []), interval)
+
+
+def test_availability_covers_rejects_mixed_timezone_awareness():
+    available = [
+        DateTimeInterval(
+            start_at=datetime(2027, 1, 10, 9, 0, tzinfo=timezone.utc),
+            end_at=datetime(2027, 1, 10, 12, 0, tzinfo=timezone.utc),
+        )
+    ]
+    interval = DateTimeInterval(
+        start_at=datetime(2027, 1, 10, 9, 0),
+        end_at=datetime(2027, 1, 10, 10, 30),
+    )
+    with pytest.raises(ValueError, match="timezone awareness"):
+        availability_covers(room("R1", 10, available), interval)
 
 
 def test_temporal_overlap_and_120_minute_break():

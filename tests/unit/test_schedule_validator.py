@@ -1,15 +1,99 @@
 from dataclasses import replace
 from datetime import datetime, time
 
+from scheduler.constraints.feasibility_checker import FeasibilityChecker
+from scheduler.domain.enums import SharingDecision
 from scheduler.domain.models import DateTimeInterval, TimePeriod
 from scheduler.domain.policies import (
     AllowAllRoomSharingPolicy,
     DenyAllRoomSharingPolicy,
+    RoomSharingResult,
 )
 from scheduler.domain.timetable import RoomAllocation, Timetable
 from scheduler.preparation.problem_builder import build_scheduling_problem
 from scheduler.validation import validate_timetable
 from tests.helpers import basic_problem, exam, make_dataset, room, student
+
+
+class _PairOnlyRoomSharingPolicy:
+    @property
+    def name(self) -> str:
+        return "pair-only"
+
+    def evaluate(self, room_id, allocations):
+        if len(allocations) == 2:
+            return RoomSharingResult(
+                decision=SharingDecision.ALLOWED,
+                reason="Only one overlapping pair is present.",
+                policy_name=self.name,
+            )
+        return RoomSharingResult(
+            decision=SharingDecision.DENIED,
+            reason="More than one overlapping pair is present.",
+            policy_name=self.name,
+        )
+
+
+class _AllowFirstPairRoomSharingPolicy:
+    @property
+    def name(self) -> str:
+        return "allow-first-pair"
+
+    def evaluate(self, room_id, allocations):
+        if {view.exam_id for view in allocations} == {"EX1", "EX2"}:
+            return RoomSharingResult(
+                decision=SharingDecision.ALLOWED,
+                reason="First overlapping pair is allowed.",
+                policy_name=self.name,
+            )
+        return RoomSharingResult(
+            decision=SharingDecision.DENIED,
+            reason="Only the first overlapping pair is allowed.",
+            policy_name=self.name,
+        )
+
+
+def four_exam_shared_room_case():
+    problem = build_scheduling_problem(
+        make_dataset(
+            examinations=[
+                exam("EX1"),
+                exam("EX2"),
+                exam("EX3"),
+                exam("EX4"),
+            ],
+            rooms=[room("R1", 20)],
+            students=[
+                student("ST1", ["EX1"]),
+                student("ST2", ["EX2"]),
+                student("ST3", ["EX3"]),
+                student("ST4", ["EX4"]),
+            ],
+        )
+    )
+    timetable = Timetable(
+        assignments={
+            "EX1": "TS1",
+            "EX2": "TS1",
+            "EX3": "TS2",
+            "EX4": "TS2",
+        },
+        allocations={
+            "EX1": (
+                RoomAllocation(room_id="R1", student_ids=("ST1",)),
+            ),
+            "EX2": (
+                RoomAllocation(room_id="R1", student_ids=("ST2",)),
+            ),
+            "EX3": (
+                RoomAllocation(room_id="R1", student_ids=("ST3",)),
+            ),
+            "EX4": (
+                RoomAllocation(room_id="R1", student_ids=("ST4",)),
+            ),
+        },
+    )
+    return problem, timetable
 
 
 def valid_timetable() -> Timetable:
@@ -353,3 +437,53 @@ def test_validator_accepts_valid_timetable_without_policy_when_unneeded():
     assert report.checked_allocations == 2
     assert report.checked_policy_cases == 0
     assert report.policy_status == "NOT_REQUIRED"
+
+
+def test_custom_policy_is_evaluated_per_disconnected_overlap_component():
+    problem, timetable = four_exam_shared_room_case()
+    policy = _PairOnlyRoomSharingPolicy()
+
+    report = validate_timetable(
+        problem,
+        timetable,
+        sharing_policy=policy,
+    )
+    checker_violations = FeasibilityChecker(
+        problem,
+        sharing_policy=policy,
+    ).check_schedule(timetable.assignments, timetable.allocations)
+
+    assert "H7" not in {violation.code for violation in report.violations}
+    assert "H7" not in {
+        violation.code for violation in checker_violations
+    }
+    assert report.checked_policy_cases == 2
+
+
+def test_custom_policy_denial_reports_only_affected_component():
+    problem, timetable = four_exam_shared_room_case()
+    policy = _AllowFirstPairRoomSharingPolicy()
+
+    report = validate_timetable(
+        problem,
+        timetable,
+        sharing_policy=policy,
+    )
+    checker_violations = FeasibilityChecker(
+        problem,
+        sharing_policy=policy,
+    ).check_schedule(timetable.assignments, timetable.allocations)
+
+    validator_h7 = [
+        violation for violation in report.violations if violation.code == "H7"
+    ]
+    checker_h7 = [
+        violation
+        for violation in checker_violations
+        if violation.code == "H7"
+    ]
+    assert len(validator_h7) == 1
+    assert validator_h7[0].entities == ("R1", "EX3", "EX4")
+    assert len(checker_h7) == 1
+    assert checker_h7[0].entities == ("R1", "EX3", "EX4")
+    assert report.checked_policy_cases == 2

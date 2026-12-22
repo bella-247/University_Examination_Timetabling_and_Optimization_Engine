@@ -132,6 +132,35 @@ def _validate_timeslot_references(
             )
 
 
+def _validate_room_availability_timezones(
+    dataset: Dataset,
+    errors: list[str],
+) -> None:
+    """
+    Ensure room availability uses the same timezone-naive local convention
+    as TimePeriod and resolved examination intervals.
+
+    Time Complexity: O(A) average
+    Space Complexity: O(1) auxiliary
+
+    Where A is the total number of room availability intervals.
+    """
+    for room in dataset.rooms:
+        for index, interval in enumerate(
+            room.available_intervals or (),
+            start=1,
+        ):
+            if (
+                interval.start_at.utcoffset() is not None
+                or interval.end_at.utcoffset() is not None
+            ):
+                errors.append(
+                    f"Room '{room.id}' availability interval {index} must use "
+                    "timezone-naive local datetimes; timezone-aware "
+                    "availability is not supported."
+                )
+
+
 def validate_dataset(dataset: Dataset) -> Dataset:
     """
     Validate references and consistency across the complete dataset.
@@ -177,6 +206,7 @@ def validate_dataset(dataset: Dataset) -> Dataset:
     )
 
     _validate_timeslot_references(dataset, period_ids, errors)
+    _validate_room_availability_timezones(dataset, errors)
 
     if errors:
         raise ValueError(

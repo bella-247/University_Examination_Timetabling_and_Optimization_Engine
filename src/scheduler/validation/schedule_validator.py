@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from math import floor
 from typing import Mapping, Sequence
 
+from scheduler.constraints.room_constraints import sharing_policy_components
 from scheduler.domain.models import DateTimeInterval
 from scheduler.domain.policies import (
     AllocationInterval,
@@ -103,8 +104,11 @@ def _availability_covers(
             if cursor >= interval.end_at:
                 return True
         return cursor >= interval.end_at
-    except TypeError:
-        return False
+    except TypeError as error:
+        raise ValueError(
+            "Room availability and examination interval must use consistent "
+            "timezone awareness."
+        ) from error
 
 
 class ScheduleValidator:
@@ -572,42 +576,24 @@ class ScheduleValidator:
                     )
                 )
 
-            participating: set[int] = set()
-            for index, first in enumerate(room_records):
-                for second_index in range(index + 1, len(room_records)):
-                    second = room_records[second_index]
-                    if first.exam_id == second.exam_id:
-                        continue
-                    if _overlaps(
-                        first.start_at,
-                        first.end_at,
-                        second.start_at,
-                        second.end_at,
-                    ):
-                        participating.add(index)
-                        participating.add(second_index)
-            if not participating:
-                continue
-            policy_cases += 1
             views = tuple(
                 AllocationInterval(
-                    exam_id=room_records[index].exam_id,
+                    exam_id=record.exam_id,
                     room_id=room_id,
-                    student_ids=room_records[index].student_ids,
-                    start_at=room_records[index].start_at,
-                    end_at=room_records[index].end_at,
+                    student_ids=record.student_ids,
+                    start_at=record.start_at,
+                    end_at=record.end_at,
                 )
-                for index in sorted(
-                    participating,
-                    key=lambda item: (
-                        room_records[item].exam_id,
-                        room_records[item].start_at,
-                        room_records[item].end_at,
-                    ),
-                )
+                for record in room_records
             )
-            result = self.sharing_policy.evaluate(room_id, views)
-            if not result.allowed:
+            for component_views in sharing_policy_components(views):
+                policy_cases += 1
+                result = self.sharing_policy.evaluate(
+                    room_id,
+                    component_views,
+                )
+                if result.allowed:
+                    continue
                 violations.append(
                     ConstraintViolation(
                         code="H7",
@@ -618,7 +604,9 @@ class ScheduleValidator:
                         ),
                         entities=(
                             room_id,
-                            *sorted({record.exam_id for record in room_records}),
+                            *sorted(
+                                {view.exam_id for view in component_views}
+                            ),
                         ),
                         unverified=result.unverifiable,
                         policy_name=result.policy_name,

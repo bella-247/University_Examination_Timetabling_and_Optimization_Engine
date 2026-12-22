@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 
 from scheduler.domain.dataset import Dataset
@@ -9,6 +11,7 @@ from scheduler.domain.models import (
     Room,
     TimePeriod,
     Timeslot,
+    DateTimeInterval,
 )
 from scheduler.data.validator import validate_dataset
 
@@ -250,3 +253,34 @@ def test_multiple_validation_errors_are_reported():
     assert "unknown department" in error_message
     assert "unknown section" in error_message
     assert "unknown examination" in error_message
+
+
+def test_mixed_timezone_room_availability_is_rejected():
+    dataset = create_valid_dataset()
+    dataset.rooms[0].available_intervals = [
+        DateTimeInterval(
+            start_at=datetime(2027, 1, 10, 9, 0),
+            end_at=datetime(2027, 1, 10, 12, 0),
+        ),
+        DateTimeInterval(
+            start_at=datetime(
+                2027,
+                1,
+                10,
+                13,
+                0,
+                tzinfo=timezone.utc,
+            ),
+            end_at=datetime(
+                2027,
+                1,
+                10,
+                15,
+                0,
+                tzinfo=timezone.utc,
+            ),
+        ),
+    ]
+
+    with pytest.raises(ValueError, match="timezone-naive"):
+        validate_dataset(dataset)

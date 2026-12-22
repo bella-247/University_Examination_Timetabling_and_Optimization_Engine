@@ -1,7 +1,6 @@
 from collections import defaultdict
-from dataclasses import dataclass
 from datetime import datetime
-from typing import Iterable, Mapping, Sequence
+from typing import Mapping, Sequence
 
 from scheduler.domain.models import DateTimeInterval, Room
 from scheduler.domain.policies import (
@@ -47,8 +46,11 @@ def availability_covers(room: Room, interval: DateTimeInterval) -> bool:
             if cursor >= interval.end_at:
                 return True
         return cursor >= interval.end_at
-    except TypeError:
-        return False
+    except TypeError as error:
+        raise ValueError(
+            "Room availability and examination interval must use consistent "
+            "timezone awareness."
+        ) from error
 
 
 def check_room_availability(
@@ -215,11 +217,17 @@ def evaluate_room_sharing(
     return policy.evaluate(room_id, (*overlapping, candidate_view))
 
 
-def sharing_violations_from_views(
-    room_id: str,
+def sharing_policy_components(
     views: Sequence[AllocationInterval],
-    sharing_policy: RoomSharingPolicy | None,
-) -> tuple[ConstraintViolation, ...]:
+) -> tuple[tuple[AllocationInterval, ...], ...]:
+    """
+    Group room views into connected overlapping-examination components.
+
+    Time Complexity: O(v^2) worst case
+    Space Complexity: O(v) auxiliary
+
+    Where v is the number of room views.
+    """
     if not views:
         return ()
     exam_ids = sorted({view.exam_id for view in views})
@@ -247,11 +255,12 @@ def sharing_violations_from_views(
                 union(first.exam_id, second.exam_id)
     if not has_overlap:
         return ()
+
     components: dict[str, list[AllocationInterval]] = defaultdict(list)
     for view in views:
         components[find(view.exam_id)].append(view)
-    policy = sharing_policy or UnconfiguredRoomSharingPolicy()
-    violations: list[ConstraintViolation] = []
+
+    result: list[tuple[AllocationInterval, ...]] = []
     for root in sorted(components):
         component_views = tuple(
             sorted(
@@ -263,9 +272,21 @@ def sharing_violations_from_views(
                 ),
             )
         )
-        component_exams = {view.exam_id for view in component_views}
-        if len(component_exams) < 2:
+        if len({view.exam_id for view in component_views}) < 2:
             continue
+        result.append(component_views)
+    return tuple(result)
+
+
+def sharing_violations_from_views(
+    room_id: str,
+    views: Sequence[AllocationInterval],
+    sharing_policy: RoomSharingPolicy | None,
+) -> tuple[ConstraintViolation, ...]:
+    policy = sharing_policy or UnconfiguredRoomSharingPolicy()
+    violations: list[ConstraintViolation] = []
+    for component_views in sharing_policy_components(views):
+        component_exams = {view.exam_id for view in component_views}
         result = policy.evaluate(room_id, component_views)
         if result.allowed:
             continue
