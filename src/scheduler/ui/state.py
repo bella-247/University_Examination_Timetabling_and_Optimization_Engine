@@ -7,6 +7,8 @@ from scheduler.infrastructure import EngineConfiguration
 from scheduler.preparation.problem_builder import SchedulingProblem
 
 DATASET_KEY = "dataset"
+DATASET_NAME_KEY = "dataset_name"
+DATASET_DIRTY_KEY = "dataset_dirty"
 PROBLEM_KEY = "problem"
 CONFIGURATION_KEY = "configuration"
 LATEST_RUN_KEY = "latest_run"
@@ -25,6 +27,10 @@ def initialize_state() -> None:
     ):
         if key not in st.session_state:
             st.session_state[key] = None
+    if DATASET_NAME_KEY not in st.session_state:
+        st.session_state[DATASET_NAME_KEY] = "Unsaved dataset"
+    if DATASET_DIRTY_KEY not in st.session_state:
+        st.session_state[DATASET_DIRTY_KEY] = False
 
 
 def get_dataset() -> Dataset | None:
@@ -32,9 +38,34 @@ def get_dataset() -> Dataset | None:
     return st.session_state.get(DATASET_KEY)
 
 
-def set_dataset(dataset: Dataset) -> None:
+def get_dataset_name() -> str:
+    initialize_state()
+    return str(st.session_state.get(DATASET_NAME_KEY) or "Unsaved dataset")
+
+
+def is_dataset_dirty() -> bool:
+    initialize_state()
+    return bool(st.session_state.get(DATASET_DIRTY_KEY, False))
+
+
+def mark_dataset_saved(name: str | None = None) -> None:
+    initialize_state()
+    if name is not None:
+        st.session_state[DATASET_NAME_KEY] = name
+    st.session_state[DATASET_DIRTY_KEY] = False
+
+
+def set_dataset(
+    dataset: Dataset,
+    *,
+    name: str | None = None,
+    dirty: bool = False,
+) -> None:
     initialize_state()
     st.session_state[DATASET_KEY] = dataset
+    if name is not None:
+        st.session_state[DATASET_NAME_KEY] = name
+    st.session_state[DATASET_DIRTY_KEY] = dirty
     st.session_state[PROBLEM_KEY] = None
     st.session_state[CONFIGURATION_KEY] = None
     clear_results()
