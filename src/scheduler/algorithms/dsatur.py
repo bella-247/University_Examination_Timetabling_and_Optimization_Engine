@@ -29,16 +29,20 @@ class DSaturScheduler:
         max_search_nodes: int = 10_000,
         min_break_minutes: int = 120,
         objective_config: ObjectiveConfig | None = None,
+        max_room_alternatives: int = 8,
     ) -> None:
         if max_search_nodes <= 0:
             raise ValueError("max_search_nodes must be greater than zero.")
         if min_break_minutes < 0:
             raise ValueError("min_break_minutes must be non-negative.")
+        if max_room_alternatives <= 0:
+            raise ValueError("max_room_alternatives must be greater than zero.")
         self.problem = problem
         self.sharing_policy = sharing_policy
         self.max_search_nodes = max_search_nodes
         self.min_break_minutes = min_break_minutes
         self.objective_config = objective_config or ObjectiveConfig()
+        self.max_room_alternatives = max_room_alternatives
         self._graph = problem.conflict_graph or build_conflict_graph(
             problem.dataset,
             problem.enrollment_index,
@@ -92,6 +96,7 @@ class DSaturScheduler:
         search_nodes = 0
         backtracks = 0
         limit_reached = False
+        allocation_truncated_seen = False
         policy_unverified_seen = False
         policy_reason = ""
         outcome = _SearchOutcome.DEAD_END
@@ -116,10 +121,13 @@ class DSaturScheduler:
                     exam_id,
                     state,
                     order_by_objective=True,
+                    max_alternatives_per_slot=self.max_room_alternatives,
                 )
                 if generator.last_policy_unverified:
                     policy_unverified_seen = True
                     policy_reason = generator.last_policy_reason
+                if generator.last_search_truncated:
+                    allocation_truncated_seen = True
                 if not candidates:
                     if not stack:
                         outcome = (
@@ -201,14 +209,21 @@ class DSaturScheduler:
                 expected_exam_ids=expected_exam_ids,
             )
 
-        if limit_reached:
+        if limit_reached or allocation_truncated_seen:
             status = SchedulingStatus.SEARCH_LIMIT_REACHED
             reason_code = "SEARCH_LIMIT_REACHED"
-            reason = (
-                f"DSatur reached the search-node limit of "
-                f"{self.max_search_nodes} before proving feasibility or "
-                "infeasibility."
-            )
+            if limit_reached:
+                reason = (
+                    f"DSatur reached the search-node limit of "
+                    f"{self.max_search_nodes} before proving feasibility or "
+                    "infeasibility."
+                )
+            else:
+                reason = (
+                    "DSatur reached the per-slot room-allocation alternative "
+                    f"limit ({self.max_room_alternatives}) before proving "
+                    "infeasibility."
+                )
         elif policy_unverified_seen:
             status = SchedulingStatus.POLICY_UNVERIFIED
             reason_code = "POLICY_UNVERIFIED"

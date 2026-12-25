@@ -1,4 +1,5 @@
 from enum import Enum
+from itertools import combinations
 from typing import Mapping, Sequence
 
 from scheduler.allocation.allocation_result import (
@@ -276,6 +277,115 @@ class RoomAllocator:
                 status=AllocationStatus.NO_FEASIBLE_ALLOCATION,
                 reason=violations[0].message,
             )
+
+    def allocate_exam_alternatives(
+        self,
+        exam_id: str,
+        timeslot_id: str,
+        assignments: Mapping[str, str],
+        allocations: Mapping[str, Sequence[RoomAllocation]],
+        excluded_room_ids: frozenset[str] = frozenset(),
+        max_alternatives: int = 8,
+    ) -> tuple[tuple[tuple[RoomAllocation, ...], ...], bool, bool, str]:
+        if max_alternatives <= 0:
+            raise ValueError("max_alternatives must be greater than zero.")
+        examination = self._exams.get(exam_id)
+        if examination is None:
+            return (), False, False, ""
+        if self.checker.check_slot_basics(exam_id, timeslot_id):
+            return (), False, False, ""
+        student_ids = sorted(self._enrolled.students_for_exam(exam_id))
+        if not student_ids:
+            violations = self.checker.check_candidate_assignment(
+                exam_id,
+                timeslot_id,
+                (),
+                assignments,
+                allocations,
+            )
+            if violations:
+                return (), False, False, ""
+            return ((),), False, False, ""
+
+        results: list[tuple[RoomAllocation, ...]] = []
+        seen_keys: set[tuple[str, ...]] = set()
+        policy_unverified = False
+        policy_reason = ""
+        truncated = False
+
+        # Start with greedy BEST_FIT as the first candidate.
+        greedy = self.allocate_exam(
+            exam_id,
+            timeslot_id,
+            assignments,
+            allocations,
+            excluded_room_ids=excluded_room_ids,
+            strategy=AllocationStrategy.BEST_FIT,
+        )
+        if greedy.status is AllocationStatus.POLICY_UNVERIFIED:
+            policy_unverified = True
+            policy_reason = greedy.reason
+        elif greedy.ok:
+            key = tuple(item.room_id for item in greedy.allocations)
+            seen_keys.add(key)
+            results.append(greedy.allocations)
+
+        free_capacities, _ = self._room_free_capacities(
+            exam_id,
+            timeslot_id,
+            assignments,
+            allocations,
+            excluded_room_ids,
+        )
+        total_students = len(student_ids)
+        if sum(free_capacities.values()) < total_students:
+            return tuple(results), False, policy_unverified, policy_reason
+
+        room_ids = sorted(free_capacities)
+        for size in range(1, len(room_ids) + 1):
+            for combo in combinations(room_ids, size):
+                if combo in seen_keys:
+                    continue
+                total_cap = sum(free_capacities[rid] for rid in combo)
+                if total_cap < total_students:
+                    continue
+                # Pack students greedily in deterministic room order.
+                remaining = total_students
+                plan: dict[str, int] = {}
+                for rid in combo:
+                    take = min(remaining, free_capacities[rid])
+                    if take > 0:
+                        plan[rid] = take
+                        remaining -= take
+                    if remaining == 0:
+                        break
+                if remaining > 0 or len(plan) != len(combo):
+                    continue
+                candidate_allocs = self._allocate_students(student_ids, plan)
+                violations = self.checker.check_candidate_assignment(
+                    exam_id,
+                    timeslot_id,
+                    candidate_allocs,
+                    assignments,
+                    allocations,
+                )
+                if not violations:
+                    if len(results) >= max_alternatives:
+                        truncated = True
+                        return (
+                            tuple(results),
+                            truncated,
+                            policy_unverified,
+                            policy_reason,
+                        )
+                    seen_keys.add(combo)
+                    results.append(candidate_allocs)
+                else:
+                    for violation in violations:
+                        if violation.code == "H7" and violation.unverified:
+                            policy_unverified = True
+                            policy_reason = violation.message
+        return tuple(results), truncated, policy_unverified, policy_reason
 
     def allocate(
         self,

@@ -43,6 +43,7 @@ class CandidateGenerator:
         self.evaluated_timeslots = 0
         self.last_policy_unverified = False
         self.last_policy_reason = ""
+        self.last_search_truncated = False
         self._ordered_timeslots = (
             problem.time_index.sorted_timeslot_ids()
             if problem.time_index is not None
@@ -67,9 +68,11 @@ class CandidateGenerator:
         order_by_objective: bool = True,
         strategy: AllocationStrategy = AllocationStrategy.BEST_FIT,
         excluded_room_ids: frozenset[str] = frozenset(),
+        max_alternatives_per_slot: int = 1,
     ) -> tuple[AssignmentCandidate, ...]:
         self.last_policy_unverified = False
         self.last_policy_reason = ""
+        self.last_search_truncated = False
         candidates: list[AssignmentCandidate] = []
         for timeslot_id in self._ordered_timeslots:
             self.evaluated_timeslots += 1
@@ -86,43 +89,65 @@ class CandidateGenerator:
             if temporal:
                 continue
             self.allocation_calls += 1
-            allocation_result = self.allocator.allocate_exam(
-                exam_id,
-                timeslot_id,
-                state.assignments,
-                state.allocations,
-                excluded_room_ids=excluded_room_ids,
-                strategy=strategy,
-            )
-            if allocation_result.status is AllocationStatus.POLICY_UNVERIFIED:
-                self.last_policy_unverified = True
-                self.last_policy_reason = allocation_result.reason
-                continue
-            if not allocation_result.ok:
-                continue
-            candidate = AssignmentCandidate(
-                exam_id=exam_id,
-                timeslot_id=timeslot_id,
-                allocations=allocation_result.allocations,
-            )
-            if order_by_objective:
-                merged_assignments = dict(state.assignments)
-                merged_assignments[exam_id] = timeslot_id
-                merged_allocations = dict(state.allocations)
-                merged_allocations[exam_id] = allocation_result.allocations
-                result = evaluate_objective(
-                    self.problem,
-                    merged_assignments,
-                    merged_allocations,
-                    self.objective_config,
+            if max_alternatives_per_slot > 1:
+                alloc_options, truncated, policy_unverified, policy_reason = (
+                    self.allocator.allocate_exam_alternatives(
+                        exam_id,
+                        timeslot_id,
+                        state.assignments,
+                        state.allocations,
+                        excluded_room_ids=excluded_room_ids,
+                        max_alternatives=max_alternatives_per_slot,
+                    )
                 )
+                if policy_unverified:
+                    self.last_policy_unverified = True
+                    self.last_policy_reason = policy_reason
+                if truncated:
+                    self.last_search_truncated = True
+                if not alloc_options:
+                    continue
+            else:
+                allocation_result = self.allocator.allocate_exam(
+                    exam_id,
+                    timeslot_id,
+                    state.assignments,
+                    state.allocations,
+                    excluded_room_ids=excluded_room_ids,
+                    strategy=strategy,
+                )
+                if allocation_result.status is AllocationStatus.POLICY_UNVERIFIED:
+                    self.last_policy_unverified = True
+                    self.last_policy_reason = allocation_result.reason
+                    continue
+                if not allocation_result.ok:
+                    continue
+                alloc_options = (allocation_result.allocations,)
+
+            for allocs in alloc_options:
                 candidate = AssignmentCandidate(
                     exam_id=exam_id,
                     timeslot_id=timeslot_id,
-                    allocations=allocation_result.allocations,
-                    incremental_cost=result.total,
+                    allocations=allocs,
                 )
-            candidates.append(candidate)
+                if order_by_objective:
+                    merged_assignments = dict(state.assignments)
+                    merged_assignments[exam_id] = timeslot_id
+                    merged_allocations = dict(state.allocations)
+                    merged_allocations[exam_id] = allocs
+                    result = evaluate_objective(
+                        self.problem,
+                        merged_assignments,
+                        merged_allocations,
+                        self.objective_config,
+                    )
+                    candidate = AssignmentCandidate(
+                        exam_id=exam_id,
+                        timeslot_id=timeslot_id,
+                        allocations=allocs,
+                        incremental_cost=result.total,
+                    )
+                candidates.append(candidate)
 
         if order_by_objective:
             def sort_key(candidate: AssignmentCandidate):
