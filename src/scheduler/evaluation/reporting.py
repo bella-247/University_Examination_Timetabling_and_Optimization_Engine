@@ -82,7 +82,8 @@ def summarize_repeated_runs(
     improved = sum(
         1
         for run in runs
-        if run.improvement_percentage is not None
+        if run.status.value == "SCHEDULED"
+        and run.improvement_percentage is not None
         and run.improvement_percentage > 0
     )
     return RepeatedRunSummary(

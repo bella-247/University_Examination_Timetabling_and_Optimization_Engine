@@ -1,17 +1,20 @@
 from dataclasses import replace
 from datetime import datetime, time
 
+import pytest
+
 from scheduler.constraints.feasibility_checker import FeasibilityChecker
 from scheduler.domain.enums import SharingDecision
 from scheduler.domain.models import DateTimeInterval, TimePeriod
 from scheduler.domain.policies import (
     AllowAllRoomSharingPolicy,
+    AllowedPairsRoomSharingPolicy,
     DenyAllRoomSharingPolicy,
     RoomSharingResult,
 )
 from scheduler.domain.timetable import RoomAllocation, Timetable
 from scheduler.preparation.problem_builder import build_scheduling_problem
-from scheduler.validation import validate_timetable
+from scheduler.validation import ScheduleValidator, validate_timetable
 from tests.helpers import basic_problem, exam, make_dataset, room, student
 
 
@@ -487,3 +490,31 @@ def test_custom_policy_denial_reports_only_affected_component():
     assert len(checker_h7) == 1
     assert checker_h7[0].entities == ("R1", "EX3", "EX4")
     assert report.checked_policy_cases == 2
+
+
+def test_allowed_pairs_policy_normalizes_unsorted_pairs():
+    policy = AllowedPairsRoomSharingPolicy(
+        frozenset({("EX2", "EX1")})
+    )
+    assert policy.allowed_pairs == frozenset({("EX1", "EX2")})
+
+
+def test_allowed_pairs_policy_rejects_self_pair_and_malformed_pairs():
+    with pytest.raises(ValueError, match="same examination twice"):
+        AllowedPairsRoomSharingPolicy(frozenset({("EX1", "EX1")}))
+    with pytest.raises(ValueError, match="exactly two"):
+        AllowedPairsRoomSharingPolicy(frozenset({("EX1",)}))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="non-empty"):
+        AllowedPairsRoomSharingPolicy(frozenset({("EX1", " ")}))
+
+
+def test_validator_rejects_nan_capacity_factor():
+    problem = basic_problem()
+    with pytest.raises(ValueError, match="capacity_factor"):
+        ScheduleValidator(problem, capacity_factor=float("nan"))
+
+
+def test_validator_rejects_negative_min_break_minutes():
+    problem = basic_problem()
+    with pytest.raises(ValueError, match="min_break_minutes"):
+        ScheduleValidator(problem, min_break_minutes=-1)

@@ -76,7 +76,11 @@ def run_repeated_sa_experiments(
             iterations=optimization.statistics.iterations,
             allocation_calls=optimization.statistics.allocation_calls,
             initial_objective_total=optimization.initial_objective.total,
-            final_objective_total=optimization.best_objective.total,
+            final_objective_total=(
+                optimization.best_objective.total
+                if optimization.ok and validation.feasible
+                else None
+            ),
         )
         if not optimization.ok:
             metrics = replace(

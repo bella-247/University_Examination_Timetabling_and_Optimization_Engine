@@ -1,7 +1,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from math import floor
+from math import floor, isfinite
 from typing import Mapping, Sequence
 
 from scheduler.constraints.room_constraints import sharing_policy_components
@@ -128,9 +128,15 @@ class ScheduleValidator:
             if capacity_factor is not None
             else problem.room_requirements.capacity_factor
         )
-        if self.capacity_factor <= 0 or self.capacity_factor > 1:
+        if self.min_break_minutes < 0:
+            raise ValueError("min_break_minutes cannot be negative.")
+        if (
+            not isfinite(self.capacity_factor)
+            or self.capacity_factor <= 0
+            or self.capacity_factor > 1
+        ):
             raise ValueError(
-                "capacity_factor must be greater than 0 and at most 1."
+                "capacity_factor must be a finite number greater than 0 and at most 1."
             )
         self._periods = {period.id: period for period in self.dataset.time_periods}
         self._timeslots = {slot.id: slot for slot in self.dataset.timeslots}

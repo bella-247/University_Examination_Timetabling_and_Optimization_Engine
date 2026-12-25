@@ -172,37 +172,65 @@ class SchedulingService:
         reason = construction.reason
         reason_code = construction.reason_code
         optimization_result: SimulatedAnnealingResult | None = None
+        optimization_accepted = False
         label = algorithm_name
-
-        if run_optimization and construction.status is SchedulingStatus.SCHEDULED:
-            label = f"{algorithm_name}+SA"
-            optimization_result = self.optimize(
-                construction.timetable,
-                sa_config=sa_config,
-                sharing_policy=policy,
-                objective_config=objective_configuration,
-                min_break_minutes=break_minutes,
-            )
-            if optimization_result.ok:
-                final_timetable = optimization_result.timetable
-                final_status = SchedulingStatus.SCHEDULED
-                reason = ""
-                reason_code = ""
-            else:
-                final_timetable = construction.timetable
-                final_status = construction.status
-                reason_code = "OPTIMIZATION_FAILED_TIMETABLE_PRESERVED"
-                reason = (
-                    "Simulated Annealing did not complete successfully; the "
-                    "construction timetable is preserved. "
-                    f"{optimization_result.reason}"
-                )
 
         validator = ScheduleValidator(
             self.problem,
             sharing_policy=policy,
             min_break_minutes=break_minutes,
         )
+
+        if run_optimization and construction.status is SchedulingStatus.SCHEDULED:
+            label = f"{algorithm_name}+SA"
+            try:
+                optimization_result = self.optimize(
+                    construction.timetable,
+                    sa_config=sa_config,
+                    sharing_policy=policy,
+                    objective_config=objective_configuration,
+                    min_break_minutes=break_minutes,
+                )
+            except Exception as error:
+                final_timetable = construction.timetable
+                final_status = construction.status
+                reason_code = "OPTIMIZATION_EXCEPTION_TIMETABLE_PRESERVED"
+                reason = (
+                    "Simulated Annealing raised an exception; the "
+                    "construction timetable is preserved. "
+                    f"{error}"
+                )
+            else:
+                if optimization_result.ok:
+                    candidate_validation = validator.validate(
+                        optimization_result.timetable
+                    )
+                    if candidate_validation.feasible:
+                        final_timetable = optimization_result.timetable
+                        final_status = SchedulingStatus.SCHEDULED
+                        optimization_accepted = True
+                        reason = ""
+                        reason_code = ""
+                    else:
+                        final_timetable = construction.timetable
+                        final_status = construction.status
+                        reason_code = "OPTIMIZATION_INVALID_TIMETABLE_PRESERVED"
+                        reason = (
+                            "Simulated Annealing returned a timetable that "
+                            "failed independent validation; the construction "
+                            "timetable is preserved. "
+                            f"{candidate_validation.violations[0].message}"
+                        )
+                else:
+                    final_timetable = construction.timetable
+                    final_status = construction.status
+                    reason_code = "OPTIMIZATION_FAILED_TIMETABLE_PRESERVED"
+                    reason = (
+                        "Simulated Annealing did not complete successfully; the "
+                        "construction timetable is preserved. "
+                        f"{optimization_result.reason}"
+                    )
+
         validation = validator.validate(final_timetable)
         if (
             final_status is SchedulingStatus.SCHEDULED
@@ -254,7 +282,7 @@ class SchedulingService:
             final_objective_total=(
                 optimization_result.best_objective.total
                 if optimization_result is not None
-                and optimization_result.ok
+                and optimization_accepted
                 else None
             ),
         )

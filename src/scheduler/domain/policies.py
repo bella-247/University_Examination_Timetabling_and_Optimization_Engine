@@ -130,6 +130,26 @@ class AllowedPairsRoomSharingPolicy:
     allowed_pairs: frozenset[tuple[str, str]]
     policy_name: str = "explicit-allowed-pairs"
 
+    def __post_init__(self) -> None:
+        normalized: set[tuple[str, str]] = set()
+        for pair in self.allowed_pairs:
+            if len(pair) != 2:
+                raise ValueError(
+                    "Each allowed room-sharing pair must contain exactly two examination IDs."
+                )
+            first, second = pair
+            if not first or not second or not first.strip() or not second.strip():
+                raise ValueError(
+                    "Examination IDs in allowed_pairs must be non-empty strings."
+                )
+            if first == second:
+                raise ValueError(
+                    f"Allowed room-sharing pair cannot reference the same examination twice: '{first}'."
+                )
+            a, b = sorted((first, second))
+            normalized.add((a, b))
+        object.__setattr__(self, "allowed_pairs", frozenset(normalized))
+
     @property
     def name(self) -> str:
         return self.policy_name
