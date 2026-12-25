@@ -104,7 +104,7 @@ SD(v)=|\{Slot(u):u\in N(v),u\text{ assigned}\}|
 
 The saturation degree counts distinct timeslots assigned to neighboring examinations. It does not sum conflict edge weights.
 
-Temporal incompatibility caused by overlapping intervals and the two-hour break is enforced during candidate feasibility. How saturation-degree definitions and candidate ordering should adapt to interval-based temporal incompatibility is an open design question (document 12).
+Temporal incompatibility caused by overlapping intervals and the two-hour break is enforced during candidate feasibility; incompatible timeslots never become candidates. Saturation counts assigned neighbor timeslots only, so overlapping timeslot definitions can still understate actual temporal conflicts. The implemented temporal-aware DSatur combines candidate filtering with deterministic objective-based ordering rather than introducing a separate weighted saturation definition.
 
 ### Selection Rules
 
@@ -129,7 +129,7 @@ A candidate is feasible only when all hard constraints H1–H14 hold, including:
 - No actual-time overlap with any assigned examination taken by a shared student.
 - At least 120 minutes between chronologically consecutive examinations of every shared student.
 - Complete student-level room allocations with each student in exactly one room.
-- Room availability permitted for the assigned timeslot and covering the complete examination interval; availability does not propagate from an overlapping timeslot ID.
+- Room `available_intervals` covering the complete examination interval (the union of explicit windows must cover it; `null` is unrestricted and an empty list is unavailable); availability does not propagate from an overlapping timeslot ID.
 - Total room occupancy within usable capacity across all simultaneous examinations using actual overlapping intervals.
 - Shared-room separation/integrity policy satisfied for different examinations sharing a room at overlapping intervals, or an explicit unverified-policy failure; no blanket room exclusivity.
 - Valid references and allocation consistency.
@@ -143,7 +143,7 @@ Feasible candidates shall be ordered deterministically using:
 3. Chronological timeslot ordering.
 4. Stable room identifier ordering.
 
-The exact tie-breaking implementation must be documented and deterministic.
+The implemented candidate ordering uses the total objective cost of the partial timetable after tentatively including the candidate (evaluated with the configured objective), then lower fragmentation (room count), lower capacity waste across allocations, chronological actual interval start, timeslot ID, and room allocation tuple. Candidate generation uses the shared room allocator with its deterministic BEST_FIT default, and DSatur enables objective ordering.
 
 ### Bounded Backtracking
 
@@ -202,7 +202,7 @@ The optimizer shall support candidate moves including:
 3. **Room combination change:** change the set or split of rooms used by an examination, including merging or splitting room allocations, through the room allocation engine.
 4. **Two-examination timeslot swap:** exchange the timeslot assignments of two examinations and establish feasible room allocations for the affected examinations.
 
-All affected room allocations must be recomputed or adjusted through the room allocation engine, and all hard constraints must hold, including actual-interval aggregate occupancy (H6), room availability (H8), and shared-room separation/integrity policy (H7). Modeled room moves must not implement private allocation logic inside Simulated Annealing. Candidates that rely on missing or unverifiable sharing policy data are rejected with an explicit policy-unavailable reason, not accepted as feasible.
+Randomly samples one of: timeslot change, room reallocation, room combination change (excluding one currently used room to force a split/merge alternative), and timeslot swap between two examinations in different timeslots. Each move uses BEST_FIT or SPREAD allocation strategies through the shared allocation engine. Affected room allocations are recomputed through that engine and every candidate is checked against H1–H14, including actual-interval aggregate occupancy (H6), availability coverage (H8), and shared-room separation/integrity policy (H7). Candidates that rely on missing or unverifiable sharing policy data are rejected with an explicit policy-unavailable reason and never accepted as feasible; candidates that violate constraints are rejected without mutating current/best state.
 
 ### Candidate Feasibility
 
@@ -246,6 +246,7 @@ The standard geometric cooling schedule is used.
 | Cooling rate | 0.95 |
 | Iterations per temperature | 500 |
 | Maximum iterations | 50,000 |
+| Random seed | 0 |
 
 All parameters are configurable and must be validated before execution.
 

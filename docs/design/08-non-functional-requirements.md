@@ -12,17 +12,17 @@
 
 **NFR-05:** Room capacity checks must aggregate occupancy across all simultaneous examinations and sections against usable capacity using actual overlapping intervals.
 
-**NFR-05.1:** Room availability must use the explicit permitted-timeslot semantics and cover the complete examination interval; overlapping timeslot IDs must not transfer availability, and temporal/occupancy validation must use actual datetimes.
+**NFR-05.1:** Room availability must use explicit `available_intervals` datetime windows (`null` unrestricted, empty unavailable) whose union covers the complete examination interval; overlapping timeslot IDs must not transfer availability, and temporal/occupancy validation must use actual datetimes.
 
 **NFR-05.2:** Referenced TimePeriods must not be silently changed while referenced; changed intervals require new TimePeriod IDs, and exports must preserve resolved timeslot/period intervals for reproducibility.
 
-**NFR-05.3:** Structural validation errors must be distinguished from semantic policy violations, including proposed cross-cohort enrollment violations and missing/unverifiable policy checks.
+**NFR-05.3:** Structural validation errors must be distinguished from semantic policy violations, including official cross-cohort enrollment violations and missing/unverifiable policy checks. Zero-enrollment examinations are valid input and must be reported explicitly rather than treated as errors or given invented allocations.
 
 ## 8.2 Modularity
 
 **NFR-06:** The scheduling engine must remain independent of Streamlit.
 
-**NFR-07:** Domain models/policies, data loading/validation/export/synthetic generation, problem preparation/indexes, graph construction/metrics, constraint checking, room allocation, scheduling orchestration/algorithms, optimization, independent validation, evaluation/reporting, services, infrastructure configuration, and UI must have separate responsibilities.
+**NFR-07:** Domain models/policies, data loading/validation/export/synthetic and benchmark dataset generation, problem preparation/indexes, graph construction/metrics, constraint checking, room allocation, scheduling orchestration/algorithms, optimization, independent validation, evaluation/reporting (including benchmark harness), services, infrastructure configuration, and UI must have separate responsibilities.
 
 **NFR-08:** Core algorithms and engine components must not contain presentation-layer behavior or import UI libraries.
 
@@ -122,4 +122,4 @@
 
 **NFR-46:** Existing modules from the earlier one-room/non-overlapping-timeslot design must be migrated deliberately rather than combined with conflicting new rules.
 
-**NFR-47:** Cross-cohort enrollment validation must be classified as a semantic enrollment-policy violation, not a structural reference error; the proposed policy must be clearly labeled pending university approval and any approved exception must be explicit.
+**NFR-47:** Cross-cohort enrollment validation must be classified as a semantic enrollment-policy violation, not a structural reference error; the official reject policy must be clearly represented and legacy exception settings reconciled, with zero-enrollment examinations accepted and reported explicitly.

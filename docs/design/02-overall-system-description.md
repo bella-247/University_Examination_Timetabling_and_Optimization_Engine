@@ -49,7 +49,7 @@ The application should not require users to understand graph theory or optimizat
 | UI framework | Streamlit |
 | Data validation | Pydantic |
 | Testing | pytest |
-| Visualization | Plotly |
+| Visualization | Apache ECharts via `st.echarts_chart` |
 | Data analysis | pandas and NumPy where useful |
 | Dependency management | uv |
 | Input format | JSON |
@@ -62,7 +62,7 @@ The exact Python and dependency versions must be pinned in project configuration
 
 The overall workflow is:
 
-1. The user uploads a JSON dataset or selects an example.
+1. The user uploads a JSON dataset or generates a synthetic demo dataset.
 2. The system validates the dataset and its references.
 3. The system constructs domain data and derives cohorts, sections, and enrollment mappings.
 4. The system displays dataset, cohort, section, room, and examination statistics.
@@ -94,7 +94,8 @@ A heuristic failure or search-limit exhaustion must never be reported as proof o
 
 - Student enrollment records (`Student.exam_ids`) are the authoritative source of examination enrollment; examination enrollment is derived from them.
 - Each student belongs to exactly one section. Each section belongs to one department and one academic year; cohorts are derived as `(department, academic_year)`.
-- Under the proposed cross-cohort enrollment policy pending university approval, students normally enroll only in examinations of their section-derived cohort; cross-cohort enrollment is rejected by default unless an approved exception is configured. Violations are semantic enrollment-policy issues, distinct from structural reference errors.
+- Under the official enrollment policy, students enroll only in examinations of their section-derived cohort; cross-cohort enrollment is rejected and reported as a semantic enrollment-policy issue distinct from structural reference errors. No exception toggle is provided; legacy settings are ignored on reconciliation.
+- Examinations with zero enrolled students remain schedulable with an empty allocation set and must be explicitly reported in summaries, results, evaluation metrics, UI, and exports.
 - Section counts and section sizes are input-dependent and must not be hardcoded.
 - All sections belonging to the same cohort take the examination's logical examination at the same time; each logical examination has one timeslot assignment and may have multiple room allocations.
 - Every enrolled student is allocated to exactly one room for each examination.
@@ -102,7 +103,7 @@ A heuristic failure or search-limit exhaustion must never be reported as proof o
 - Room usable capacity is derived as `floor(physical_capacity * factor)` with configurable factor defaulting to `0.5`; this limits total room occupancy across all simultaneous allocations over actual intervals.
 - Timeslots are defined by a date and a TimePeriod, map to actual calendar intervals, may skip dates, and may overlap; feasibility uses actual intervals rather than slot identifiers.
 - Referenced TimePeriods are treated as immutable in the recommended initial design; changing a period interval requires a new TimePeriod ID, and exports include resolved intervals for reproducibility.
-- `available_timeslot_ids` is an explicit permitted scheduling timeslot list (`null` all, empty none, otherwise assigned timeslot must be included); availability does not transfer from an overlapping timeslot, and actual intervals govern occupancy/overlap/validation.
+- `available_intervals` defines explicit actual datetime room availability windows (`null` unrestricted, empty none, otherwise the complete examination interval must be covered by the union of listed windows); availability permission never transfers from an overlapping timeslot, and actual intervals govern occupancy/overlap/validation.
 - An examination starts at the start of its assigned timeslot's TimePeriod, and its duration must fit inside that timeslot.
 - The two-hour minimum break is a hard constraint evaluated using actual examination start and end datetimes.
 - Soft objectives are configurable and lower objective cost represents better quality; they never override hard constraints.

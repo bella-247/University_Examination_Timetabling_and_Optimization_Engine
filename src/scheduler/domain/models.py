@@ -200,3 +200,16 @@ class Room(DomainModel):
     # []: unavailable throughout the scheduling horizon.
     # [intervals]: available only during the specified intervals.
     available_intervals: list[DateTimeInterval] | None = None
+
+    @field_validator("available_intervals")
+    @classmethod
+    def validate_unique_availability_intervals(
+        cls,
+        intervals: list[DateTimeInterval] | None,
+    ) -> list[DateTimeInterval] | None:
+        if intervals is None:
+            return None
+        keys = [(interval.start_at, interval.end_at) for interval in intervals]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Room availability intervals must be unique.")
+        return intervals

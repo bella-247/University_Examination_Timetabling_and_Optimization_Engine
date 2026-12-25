@@ -1,0 +1,104 @@
+{
+    "departments": [
+        {
+            "id": "D1",
+            "name": "Department D1"
+        }
+    ],
+    "sections": [
+        {
+            "id": "S1",
+            "name": "Section S1",
+            "department_id": "D1",
+            "academic_year": 1
+        }
+    ],
+    "students": [
+        {
+            "id": "ST1",
+            "name": "Student ST1",
+            "section_id": "S1",
+            "exam_ids": [
+                "EX1"
+            ]
+        },
+        {
+            "id": "ST2",
+            "name": "Student ST2",
+            "section_id": "S1",
+            "exam_ids": [
+                "EX2"
+            ]
+        }
+    ],
+    "examinations": [
+        {
+            "id": "EX1",
+            "name": "Examination EX1",
+            "department_id": "D1",
+            "academic_year": 1,
+            "duration_minutes": 120,
+            "eligible_timeslot_ids": null
+        },
+        {
+            "id": "EX2",
+            "name": "Examination EX2",
+            "department_id": "D1",
+            "academic_year": 1,
+            "duration_minutes": 120,
+            "eligible_timeslot_ids": null
+        },
+        {
+            "id": "EX3",
+            "name": "Examination EX3",
+            "department_id": "D1",
+            "academic_year": 1,
+            "duration_minutes": 120,
+            "eligible_timeslot_ids": null
+        }
+    ],
+    "rooms": [
+        {
+            "id": "R1",
+            "name": "Room R1",
+            "physical_capacity": 20,
+            "available_intervals": null
+        }
+    ],
+    "time_periods": [
+        {
+            "id": "TP001",
+            "name": "Morning",
+            "start_time": "09:00:00",
+            "end_time": "12:00:00"
+        },
+        {
+            "id": "TP002",
+            "name": "Afternoon",
+            "start_time": "13:00:00",
+            "end_time": "16:00:00"
+        }
+    ],
+    "timeslots": [
+        {
+            "id": "TS001",
+            "date": "2027-01-10",
+            "period_id": "TP001"
+        },
+        {
+            "id": "TS002",
+            "date": "2027-01-10",
+            "period_id": "TP002"
+        },
+        {
+            "id": "TS003",
+            "date": "2027-01-11",
+            "period_id": "TP001"
+        },
+        {
+            "id": "TS004",
+            "date": "2027-01-11",
+            "period_id": "TP002"
+        }
+    ]
+}

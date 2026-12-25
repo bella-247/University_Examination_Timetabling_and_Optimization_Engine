@@ -1,4 +1,7 @@
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Mapping
 
 from scheduler.domain.dataset import Dataset
 
@@ -7,8 +10,38 @@ from scheduler.domain.dataset import Dataset
 class EnrollmentIndex:
     """Provides bidirectional lookup for student examination enrollments."""
 
-    student_to_exams: dict[str, frozenset[str]]
-    exam_to_students: dict[str, frozenset[str]]
+    student_to_exams: Mapping[str, frozenset[str]]
+    exam_to_students: Mapping[str, frozenset[str]]
+    enrollment_patterns: Mapping[tuple[str, ...], int] = field(
+        default_factory=dict
+    )
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "student_to_exams",
+            MappingProxyType(dict(self.student_to_exams)),
+        )
+        object.__setattr__(
+            self,
+            "exam_to_students",
+            MappingProxyType(dict(self.exam_to_students)),
+        )
+        patterns = (
+            dict(self.enrollment_patterns)
+            if self.enrollment_patterns
+            else dict(
+                Counter(
+                    tuple(sorted(exam_ids))
+                    for exam_ids in self.student_to_exams.values()
+                )
+            )
+        )
+        object.__setattr__(
+            self,
+            "enrollment_patterns",
+            MappingProxyType(patterns),
+        )
 
     def exams_for_student(self, student_id: str) -> frozenset[str]:
         """
@@ -27,6 +60,12 @@ class EnrollmentIndex:
         Space Complexity: O(1)
         """
         return self.exam_to_students.get(exam_id, frozenset())
+
+    def enrollment_pattern_counts(
+        self,
+    ) -> tuple[tuple[tuple[str, ...], int], ...]:
+        """Return distinct sorted exam-enrollment patterns and student counts."""
+        return tuple(sorted(self.enrollment_patterns.items()))
 
     def shared_students(
         self,
@@ -81,5 +120,12 @@ def build_enrollment_index(dataset: Dataset) -> EnrollmentIndex:
         exam_to_students={
             exam_id: frozenset(student_ids)
             for exam_id, student_ids in exam_to_students.items()
+        },
+        enrollment_patterns={
+            pattern: count
+            for pattern, count in Counter(
+                tuple(sorted(exam_ids))
+                for exam_ids in student_to_exams.values()
+            ).items()
         },
     )

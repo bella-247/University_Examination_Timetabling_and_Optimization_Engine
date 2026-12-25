@@ -19,10 +19,16 @@ configuration_page = st.Page(
     icon=":material/tune:",
 )
 
-results_page = st.Page(
+timetable_page = st.Page(
     "pages/3_Results.py",
-    title="Results",
+    title="Timetable",
     icon=":material/calendar_view_week:",
+)
+
+run_metrics_page = st.Page(
+    "pages/5_Run_Metrics.py",
+    title="Run metrics",
+    icon=":material/speed:",
 )
 
 evaluation_page = st.Page(
@@ -41,7 +47,8 @@ def get_navigation():
                 configuration_page,
             ],
             "Analysis": [
-                results_page,
+                timetable_page,
+                run_metrics_page,
                 evaluation_page,
             ],
         }

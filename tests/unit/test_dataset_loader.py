@@ -116,3 +116,18 @@ def test_load_invalid_references_raises_error(tmp_path):
 
     with pytest.raises(ValueError, match="unknown examination"):
         load_dataset(file_path)
+
+
+def test_load_timezone_aware_room_availability_raises_error(tmp_path):
+    data = create_valid_dataset_data()
+    data["rooms"][0]["available_intervals"] = [
+        {
+            "start_at": "2026-12-21T09:00:00+00:00",
+            "end_at": "2026-12-21T11:00:00+00:00",
+        }
+    ]
+
+    file_path = write_dataset(tmp_path, data)
+
+    with pytest.raises(ValueError, match="timezone-naive"):
+        load_dataset(file_path)

@@ -27,9 +27,9 @@ It shall detect:
 
 Validation shall treat overlapping timeslot definitions as permitted and shall not require dates to be contiguous. Semantic scheduling issues such as an examination that fits no eligible timeslot or a room with zero usable capacity shall be reported separately from malformed input.
 
-Validation shall distinguish structural errors from semantic policy violations. Under the proposed cross-cohort enrollment policy requiring university approval, a student enrolled in an examination whose `(department_id, academic_year)` differs from the student's section-derived cohort must be reported as a semantic enrollment-policy violation, not as a malformed reference; any explicit approved exception must be configurable and displayed.
+Validation shall distinguish structural errors from semantic policy violations. Under the official cross-cohort enrollment policy, a student enrolled in an examination whose `(department_id, academic_year)` differs from the student's section-derived cohort must be reported as a semantic enrollment-policy violation, not as a malformed reference. No exception is provided in the current UI/configuration; legacy exception settings are ignored during reconciliation. Zero-enrollment examinations are not validation errors and must be reported explicitly.
 
-The system shall provide meaningful validation errors and make the status of proposed/unconfigured policies visible.
+The system shall provide meaningful validation errors and make the official enrollment policy and unconfigured room-sharing policy status visible.
 
 ### FR-03: Sample Dataset
 
@@ -54,6 +54,7 @@ The system shall display:
 - Number of departments, academic years, cohorts, and sections.
 - Number of students and section-size distribution.
 - Number of examinations, rooms, time periods, and timeslots.
+- Count and identifiers of zero-enrollment examinations, when present.
 - Total student-examination enrollments.
 - Number of conflict edges and conflict graph density.
 - Room physical and usable capacity summaries.
@@ -69,21 +70,21 @@ It shall derive cohorts as `(department, academic_year)` pairs. Sections in the 
 
 ### FR-07: Enrollment Derivation
 
-Student records shall be the single authoritative source of enrollment information. A student's cohort is derived from their section's `(department_id, academic_year)`. Under the proposed policy requiring university approval, a student should enroll only in examinations belonging to their own cohort; cross-cohort enrollment is rejected by default unless an explicit approved exception exists. Examination enrollment is derived from `Student.exam_ids`, never from a second editable examination roster.
+Student records shall be the single authoritative source of enrollment information. A student's cohort is derived from their section's `(department_id, academic_year)`. Under the official policy, a student may enroll only in examinations belonging to their own cohort; cross-cohort enrollment is rejected. Examination enrollment is derived from `Student.exam_ids`, never from a second editable examination roster.
 
 The system shall derive:
 
 - Student-to-examination and examination-to-student mappings from `Student.exam_ids`.
-- Enrollment count for each examination.
-- Section and cohort membership summaries.
-- Enrollment-policy validation results, including proposed cross-cohort violations reported separately from structural errors.
+- Enrollment count for each examination, including zero when no student is enrolled.
+- Section and cohort membership summaries and zero-enrollment examination reporting.
+- Enrollment-policy validation results, including cross-cohort violations reported separately from structural errors.
 - Conflict relationships and conflict edge weights.
 
 ### FR-08: Cohort Synchronization Preparation
 
-The system shall treat each logical examination shared by a cohort as one scheduling unit. All sections belonging to the examination's cohort shall take the same logical examination at the same time. Enrollment counts and room requirements are derived from `Student.exam_ids`; cross-cohort enrollment follows the proposed policy in document 04.
+The system shall treat each logical examination shared by a cohort as one scheduling unit. All sections belonging to the examination's cohort shall take the same logical examination at the same time. Enrollment counts and room requirements are derived from `Student.exam_ids`; cross-cohort enrollment follows the official policy in document 04. An examination with zero enrolled students retains an empty room-allocation set and is reported explicitly.
 
-An examination shall have one timeslot assignment and room allocations covering all enrolled students across the cohort's sections.
+An examination shall have one timeslot assignment and room allocations covering all enrolled students across the cohort's sections (empty when enrollment is zero).
 
 ## 3.3 Problem Preparation and Conflict Graph
 
@@ -95,8 +96,8 @@ The system shall prepare scheduling data structures, including:
 - Actual datetime intervals for every timeslot and examination duration, preserving resolved interval metadata for validation/export.
 - Candidate timeslots per examination.
 - Temporal compatibility information for student examination pairs.
-- Room availability and usable-capacity indexes using explicit timeslot-permission semantics.
-- TimePeriod reference-immutability checks and proposed cross-cohort enrollment-policy checks.
+- Room availability (explicit `available_intervals` window coverage) and usable-capacity indexes.
+- TimePeriod reference-immutability checks, official cross-cohort enrollment-policy checks, and zero-enrollment examination reporting.
 
 ### FR-10: Conflict Graph Construction
 
@@ -153,7 +154,7 @@ The system shall provide a dedicated room allocation engine that:
 2. Supports one or multiple rooms per examination.
 3. Allows multiple sections to share a room and allows different examinations to share a room simultaneously when policies permit.
 4. Respects room availability, usable capacity aggregated across simultaneous examinations over actual intervals, and the room-sharing policy.
-5. Treats `available_timeslot_ids` as explicit scheduling permission (`null` all, empty none, otherwise assigned timeslot must be included); availability for an overlapping timeslot does not transfer to another timeslot. A permitted timeslot covers its complete period interval, and the examination's complete interval must fit.
+5. Treats `available_intervals` as explicit actual datetime availability windows (`null` unrestricted, empty none, otherwise complete interval coverage by the union of windows); availability for an overlapping timeslot does not transfer, and the examination's complete interval must be covered.
 6. Produces allocations consistent with the examination's timeslot assignment.
 7. Supports deterministic behavior and restoration of allocation state during search.
 8. Returns structured results, including explicit unverified/policy-unavailable outcomes when shared-room separation cannot be checked.

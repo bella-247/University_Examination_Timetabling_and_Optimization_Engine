@@ -4,7 +4,7 @@
 
 **Version:** 2.0
 **Status:** Updated Design Baseline
-**Date:** December 19, 2026
+**Date:** December 20, 2026
 **Project Type:** Academic Software Engineering / Algorithm Design Project
 
 ---
@@ -42,9 +42,9 @@ The initial version supports:
 - Multiple departments, academic years, sections, and cohorts.
 - Students belonging to exactly one section, with enrollment derived from `Student.exam_ids`.
 - Cohort synchronization of common logical examinations across all sections of the cohort.
-- Proposed initial enrollment policy pending university approval: students normally enroll only in examinations belonging to their section-derived cohort; cross-cohort enrollment is rejected by default unless an approved exception exists.
+- Official enrollment policy: students enroll only in examinations belonging to their section-derived cohort; cross-cohort enrollment is rejected and reported as a semantic enrollment-policy violation, with no exception toggle.
 - Multiple examinations, rooms, time periods, and timeslots.
-- Examination durations, eligibility restrictions, and room availability restrictions using explicit timeslot permissions with actual-interval checks.
+- Examination durations, eligibility restrictions, and room availability restrictions using explicit `available_intervals` windows with actual-interval checks.
 - Actual datetime intervals derived from dates and periods, including skipped dates and overlapping timeslot definitions.
 - Referenced TimePeriod immutability (recommended initial design) and resolved interval export for historical reproducibility.
 - Minimum two-hour break between each student's chronologically consecutive examinations.
@@ -55,6 +55,7 @@ The initial version supports:
 - Conflict graph construction and problem preparation.
 - First-Fit, DSatur with bounded backtracking, and Simulated Annealing.
 - Independent validation, evaluation, visualization, and JSON/CSV export.
+- Deterministic small/medium/large benchmark datasets and a configurable comparison harness with real measurements under documented configuration.
 
 ### Out of Scope
 
@@ -81,13 +82,13 @@ The following are excluded from the initial version:
 | Student | Individual belonging to exactly one section and enrolled in examinations |
 | Examination | Logical assessment shared by a cohort and scheduled once |
 | Enrollment | Student-to-examination relationship from student records (`Student.exam_ids`); authoritative and never independently edited inside examinations |
-| Room | Physical examination location with physical capacity and explicit timeslot availability permissions |
-| Room availability | Explicit permitted timeslot IDs (`null` all, empty none, otherwise assigned timeslot must be included); overlapping timeslots do not transfer permission; actual intervals determine coverage and occupancy |
+| Room | Physical examination location with physical capacity and explicit datetime availability windows |
+| Room availability | `available_intervals`: `null` unrestricted, empty unavailable, otherwise the complete examination interval must be covered by the union of listed windows; overlapping timeslots do not transfer availability, and actual intervals determine coverage and occupancy |
 | Physical capacity | Raw room capacity before policy adjustment |
 | Usable capacity | `floor(physical_capacity * factor)`, default factor `0.5`, applied to total occupancy over actual intervals |
 | TimePeriod | Named time-of-day window with start/end times; immutable once referenced (recommended initial design) |
 | Timeslot | Dated opportunity referencing a TimePeriod, mapped to actual start/end datetimes |
-| Cross-cohort enrollment | Proposed policy requiring university approval: normally enroll only in examinations of the student's section-derived cohort; reject exceptions unless explicitly approved |
+| Cross-cohort enrollment | Official policy: enroll only in examinations of the student's section-derived cohort; reject cross-cohort enrollment as a semantic enrollment-policy violation, with no exception toggle |
 | Room allocation | Room plus set of enrolled students assigned to that room for an exam |
 | Conflict | Two examinations sharing at least one student |
 | Conflict graph | Weighted undirected graph of examination conflicts |
@@ -125,7 +126,7 @@ Users are not required to understand graph theory or optimization internals, but
 | User interface | Streamlit |
 | Data models and validation | Pydantic |
 | Testing | pytest |
-| Visualization | Plotly |
+| Visualization | Apache ECharts via `st.echarts_chart` |
 | Data analysis | pandas and NumPy where useful |
 | Dependency management | uv |
 | Version control | Git |
@@ -164,14 +165,14 @@ Input-validation and unexpected execution errors are reported separately (for ex
 - Each student belongs to exactly one section. Each section belongs to one department and one academic year.
 - Cohorts are derived as `(department, academic_year)` and are not independently editable.
 - All sections belonging to an examination's cohort take the same logical examination simultaneously; no section-specific timeslot is permitted.
-- Under the proposed cross-cohort enrollment policy (pending approval), students normally enroll only in examinations of their section-derived cohort; cross-cohort enrollments are rejected by default unless an explicit approved exception exists and are reported separately from structural errors.
-- Each logical examination has one timeslot assignment and may have multiple room allocations.
+- Under the official enrollment policy, students enroll only in examinations of their section-derived cohort; cross-cohort enrollments are rejected and reported as semantic enrollment-policy violations separately from structural errors.
+- Each logical examination has one timeslot assignment and may have multiple room allocations. An examination with zero enrolled students remains schedulable with an empty room-allocation set and must be explicitly reported in summaries, evaluation metrics, UI, and exports.
 - Every enrolled student is allocated to exactly one room per examination.
 - Rooms may host multiple sections and different examinations simultaneously subject to usable capacity and configured sharing policy; blanket room exclusivity does not apply.
 - Room usable capacity is `floor(physical_capacity * factor)` with configurable default factor `0.5` and applies to total room occupancy across simultaneous examinations over actual intervals.
 - Timeslots map to actual intervals, dates may skip days, and overlapping timeslot definitions are allowed and evaluated by actual intervals.
 - Referenced TimePeriods are immutable in the recommended initial design; changing a period interval requires a new TimePeriod ID, and exports preserve resolved interval metadata.
-- `available_timeslot_ids` defines explicit scheduling permission; availability in an overlapping timeslot does not transfer to the assigned timeslot, and actual intervals govern overlap/occupancy/validation.
+- `available_intervals` defines explicit actual datetime room availability windows (`null` unrestricted, empty none, otherwise complete coverage by the union of windows); availability in an overlapping timeslot does not transfer, and actual intervals govern coverage, overlap, occupancy, and validation.
 - An examination starts at the period start and must fit inside the period.
 - Hard constraints H1–H14 are mandatory; soft objectives never override them.
 - The exact room-sharing separation/integrity policy is unspecified and remains an unresolved university policy; missing/unverifiable policy information must be reported explicitly and never replaced with an invented rule.
@@ -236,7 +237,7 @@ Package responsibilities follow the agreed organization under `src/scheduler/`: 
 ## 4.1 Input and Configuration
 
 - **FR-01:** Upload JSON datasets containing departments, sections, students, examinations, rooms, time periods, and timeslots.
-- **FR-02:** Validate structure, types, duplicate IDs, list uniqueness, and references; accept overlapping timeslots and non-contiguous dates. Distinguish structural errors (malformed input, invalid references) from semantic policy/scheduling issues: proposed cross-cohort enrollment violations, attempts to change referenced TimePeriod intervals while reusing the ID, no eligible timeslot, zero usable capacity, and missing/unverifiable room-sharing policy. Keep proposed/unconfigured policy status visible.
+- **FR-02:** Validate structure, types, duplicate IDs, list uniqueness, and references; accept overlapping timeslots and non-contiguous dates. Distinguish structural errors (malformed input, invalid references) from semantic policy/scheduling issues: official cross-cohort enrollment violations, attempts to change referenced TimePeriod intervals while reusing the ID, no eligible timeslot, zero usable capacity, and missing/unverifiable room-sharing policy. Keep official enrollment policy and unconfigured room-sharing status visible.
 - **FR-03:** Provide at least one synthetic sample dataset.
 - **FR-04:** Support configuration of usable-capacity factor (default `0.5`), room-sharing/separation policy and policy status, soft-objective weights/thresholds, DSatur search limits, and SA parameters/seed; reject invalid configuration; do not silently invent policy values.
 - **FR-05:** Display dataset, department, cohort, section, room, room-capacity, availability-limit, and conflict statistics.
@@ -244,7 +245,7 @@ Package responsibilities follow the agreed organization under `src/scheduler/`: 
 ## 4.2 Domain Preparation
 
 - **FR-06:** Model Department → Academic Year → Sections → Students and derive cohorts as `(department, academic_year)`; a student belongs to exactly one section and every section belongs to exactly one department and academic year; do not hardcode section counts/sizes.
-- **FR-07:** Derive enrollment mappings, enrollment counts, and section/cohort summaries from `Student.exam_ids` only. Check proposed cross-cohort enrollment policy: compare each student's section-derived cohort against each examination's cohort, reject/report mismatches as semantic enrollment-policy violations by default (pending approval), and distinguish them from structural reference errors.
+- **FR-07:** Derive enrollment mappings, enrollment counts, room requirements, and section/cohort summaries from `Student.exam_ids` only. Enforce the official cross-cohort enrollment policy: compare each student's section-derived cohort against each examination's cohort, reject/report mismatches as semantic enrollment-policy violations, and distinguish them from structural reference errors. Retain zero-enrollment examinations as schedulable without room allocations and report their IDs and count explicitly in dataset summaries, evaluation metrics, UI, and exports.
 - **FR-08:** Treat each logical cohort examination as one scheduling unit taken simultaneously by all sections of its cohort; derive examination enrollment from student records and support one or more room allocations covering all enrolled students.
 
 ## 4.3 Problem Preparation and Conflict Graph
@@ -252,13 +253,13 @@ Package responsibilities follow the agreed organization under `src/scheduler/`: 
 - **FR-09:** Prepare actual datetime intervals, candidate timeslots, temporal compatibility data, room-capacity/availability indexes, and resolved interval metadata for validation/export; referenced TimePeriods must remain immutable after Timeslot reference.
 - **FR-10:** Construct an undirected weighted conflict graph with one vertex per logical examination and an edge between examinations sharing at least one student; edge weight equals shared student count.
 - **FR-11:** Compute graph statistics and temporal incompatibility information; do not reduce temporal feasibility to timeslot ID checks.
-- **FR-12:** Provide conflict graph visualization data/views.
+- **FR-12:** Provide conflict graph statistics and edge/visualization data/views.
 
 ## 4.4 Constraints and Room Allocation
 
 - **FR-13:** Implement hard constraints H1–H14 in a central feasibility engine.
 - **FR-14:** Enforce no overlapping student examinations, minimum 120-minute break between chronologically consecutive examinations, duration fit, and examination eligibility using actual datetimes.
-- **FR-15:** Enforce usable capacity `floor(physical_capacity * factor)` for total room occupancy across all simultaneous examinations over actual overlapping intervals; allow shared rooms subject to configured policy; do not impose blanket room exclusivity. Different examinations sharing a room require configured separation/integrity policy; missing/unverifiable policy is reported explicitly and never assumed valid. Room availability uses explicit permitted timeslot semantics (null all, empty none, else assigned timeslot must be included); overlapping timeslots do not transfer availability, and availability covers the complete examination interval.
+- **FR-15:** Enforce usable capacity `floor(physical_capacity * factor)` for total room occupancy across all simultaneous examinations over actual overlapping intervals; allow shared rooms subject to configured policy; do not impose blanket room exclusivity. Different examinations sharing a room require configured separation/integrity policy; missing/unverifiable policy is reported explicitly and never assumed valid. Room availability uses explicit `available_intervals` datetime windows (`null` unrestricted, empty unavailable, otherwise the union of windows must cover the complete examination interval); overlapping timeslots do not transfer availability.
 - **FR-16:** Provide a dedicated reusable room allocation engine supporting one or multiple rooms per examination, student-level allocation covering every enrolled student exactly once, section sharing, shared-room policy evaluation, explicit availability semantics and actual-interval occupancy, deterministic behavior, explicit policy-unavailable outcomes, and state rollback.
 - **FR-17:** Provide deterministic candidate feasibility checking shared by algorithms and optimization using centralized H1–H14 definitions, actual datetimes, and policy interfaces.
 
@@ -287,12 +288,12 @@ Package responsibilities follow the agreed organization under `src/scheduler/`: 
 
 ## 4.8 Evaluation, Visualization, and Export
 
-- **FR-32:** Evaluate S1–S5 components and combined `C(S)` deterministically with configurable weights/thresholds.
-- **FR-33:** Compare First-Fit, DSatur, and DSatur + Simulated Annealing.
-- **FR-34:** Compute and report all evaluation metrics defined in section 10.
+- **FR-32:** Evaluate S1–S5 components and combined `C(S)` deterministically with configurable weights/thresholds, documented normalization/units, and explicit experimental-default status; test soft threshold changes without altering hard feasibility.
+- **FR-33:** Compare First-Fit, DSatur, and DSatur + Simulated Annealing on deterministic committed small/medium/large benchmark datasets using the same configuration and independent validation.
+- **FR-34:** Compute and report all evaluation metrics defined in section 10, including zero-enrollment examination count/IDs and expected-but-unscheduled examinations.
 - **FR-35:** Run repeated SA experiments across seeds and report summary statistics, including failures.
-- **FR-36:** Provide timetable, allocation, validation, comparison, and optimization visualizations; distinguish current SA cost from best-so-far cost.
-- **FR-37:** Export timetable and evaluation results in JSON and CSV using `data/exporter.py`, including configuration/policy metadata, policy status, and resolved timeslot/period intervals needed for reproducible interpretation.
+- **FR-36:** Provide timetable, allocation, validation, comparison, and objective/optimization-history visualizations; distinguish current SA cost from best-so-far cost.
+- **FR-37:** Export timetable, evaluation, and benchmark results in JSON and CSV using `data/exporter.py`, including configuration/policy metadata, policy status, resolved timeslot/period intervals needed for reproducible interpretation, and zero-enrollment/unscheduled reporting.
 
 ---
 
@@ -308,7 +309,7 @@ The canonical entity definitions, JSON input example, validation rules, and deri
 | Section | `id`, `name`, `department_id`, `academic_year` |
 | Student | `id`, `name`, `section_id`, `exam_ids` |
 | Examination | `id`, `name`, `department_id`, `academic_year`, `duration_minutes`, `eligible_timeslot_ids` |
-| Room | `id`, `name`, `physical_capacity`, `available_timeslot_ids` |
+| Room | `id`, `name`, `physical_capacity`, `available_intervals` |
 | TimePeriod | `id`, `name`, `start_time`, `end_time` |
 | Timeslot | `id`, `date`, `period_id` |
 | Cohort (derived) | `department_id`, `academic_year`, `section_ids` |
@@ -318,18 +319,18 @@ The canonical entity definitions, JSON input example, validation rules, and deri
 - Students belong to exactly one existing section; sections belong to one department and academic year; student records (`Student.exam_ids`) are the enrollment source of truth.
 - Cohorts are derived from `(department_id, academic_year)`; cohort membership is not independently editable; section sizes derive from students and are not hardcoded.
 - Logical examinations belong to exactly one cohort and are scheduled once for all sections of that cohort; enrollment is derived from student records.
-- Cross-cohort enrollment is governed by the proposed initial policy (pending approval): reject by default unless an explicit approved exception exists; report as a semantic enrollment-policy violation rather than a structural reference error.
-- Null eligibility means all permitted; empty means none permitted. Room availability uses `available_timeslot_ids` explicit permission (`null` all, empty none, otherwise assigned timeslot must be included); availability does not transfer from an overlapping timeslot.
+- Cross-cohort enrollment is governed by the official policy: reject it and report it as a semantic enrollment-policy violation rather than a structural reference error; legacy exception settings are ignored during configuration reconciliation.
+- Null eligibility means all permitted; empty means none permitted. Room availability uses `available_intervals` actual datetime windows (`null` unrestricted, empty none, otherwise the complete examination interval must be covered by their union); availability does not transfer from an overlapping timeslot.
 - Timeslots map to actual datetimes; dates may skip; overlapping timeslot definitions are allowed. Referenced TimePeriod intervals cannot change; a changed interval requires a new TimePeriod ID.
 - Room availability must cover the complete examination interval, and actual datetime intervals govern overlap, occupancy, capacity, and validation.
 - Usable capacity is derived from physical capacity and configured factor; it is not independently editable.
-- A solution assigns each examination one timeslot and a list of room allocations with student identifiers; every enrolled student appears exactly once across rooms for that examination.
+- A solution assigns each examination one timeslot and a list of room allocations with student identifiers; every enrolled student appears exactly once across rooms for that examination, while an examination with no enrolled students receives an empty allocation set and explicit zero-enrollment reporting.
 
 ## 5.3 Validation
 
 Structural validation rejects missing required fields, invalid types, duplicate IDs within entity types and list fields, invalid references, students without valid sections, invalid enrollment references, invalid durations/capacities, invalid period times, and invalid dates/times. Overlapping timeslots and non-contiguous dates must be accepted.
 
-Semantic validation is reported separately for: proposed cross-cohort enrollment-policy violations; a referenced TimePeriod interval change attempt classified as a semantic immutability violation with a new TimePeriod ID required; examination eligibility/duration restrictions leaving no eligible timeslot; zero usable capacity; and missing/unverifiable room-sharing policy when different examinations would share a room. Semantic violations must not be presented as malformed structural input.
+Semantic validation is reported separately for: official cross-cohort enrollment-policy violations; a referenced TimePeriod interval change attempt classified as a semantic immutability violation with a new TimePeriod ID required; examination eligibility/duration restrictions leaving no eligible timeslot; zero usable capacity; and missing/unverifiable room-sharing policy when different examinations would share a room. Zero-enrollment examinations are not validation errors; they are accepted and explicitly reported. Semantic violations must not be presented as malformed structural input.
 
 ---
 
@@ -346,7 +347,7 @@ Semantic validation is reported separately for: proposed cross-cohort enrollment
 | H5 | Every enrolled student of a scheduled examination is allocated to a room for that examination. |
 | H6 | Total room occupancy at any time across all simultaneous allocations does not exceed `usable_capacity = floor(physical_capacity * factor)`, default factor `0.5`; occupancy is aggregated over actual overlapping intervals across exams/sections/durations. |
 | H7 | Different logical examinations sharing a room at overlapping intervals must satisfy the configured physical separation/integrity policy; missing/unverifiable policy is reported explicitly, no blanket exclusivity, and no invented separation rule. |
-| H8 | Allocated rooms are permitted for the assigned timeslot (`available_timeslot_ids`: null all, empty none, else must include assigned timeslot); overlapping timeslots do not transfer availability, and availability covers the complete examination interval. |
+| H8 | Allocated rooms are available for the complete examination interval under `available_intervals` (`null` unrestricted, empty unavailable, otherwise union of windows must cover the interval); overlapping timeslots do not transfer availability. |
 | H9 | Examination duration fits within the assigned timeslot's period. |
 | H10 | Assigned timeslot satisfies examination eligibility. |
 | H11 | No student is allocated to more than one room for the same examination. |
@@ -370,7 +371,7 @@ C(S)=w_f C_f + w_u C_u + w_r C_r + w_s C_s + w_c C_c
 | S4 | `Cs` | Student examination convenience preferences with configurable thresholds |
 | S5 | `Cc` | Timetable compactness, such as timeslots/days/span used |
 
-Weights and thresholds are configurable and recorded with results. The numeric default weights are not fixed by this baseline. Hard constraints are validated separately and never included as soft penalties. Exact fairness formalization and open policy details are tracked in `docs/design/12-risks-limitations-and-future-work.md`.
+Weights and thresholds are configurable and recorded with results. The implemented defaults are equal weights of `1.0` for all five components, fairness round unit `timeslot`, `max_exams_per_student_per_day=2`, `same_day_gap_threshold_minutes=180`, `convenience_load_weight=1.0`, `convenience_gap_weight=1.0`, `compactness_day_weight=1.0`, and `compactness_span_weight=1.0`; these remain configurable and require university acceptance. The implemented fairness component is the exam-count-weighted variance of cohort mean normalized positions across chronologically ordered used rounds. Hard constraints are validated separately and never included as soft penalties. Exact fairness acceptance and open policy details are tracked in `docs/design/12-risks-limitations-and-future-work.md`.
 
 ---
 
@@ -398,12 +399,14 @@ Starts from a validated feasible timetable, maintains separate current and best 
 
 # 8. User Interface Requirements
 
-- **Dataset page:** JSON upload, sample selection, structural/semantic validation errors, dataset/cohort/section/room-capacity statistics, availability and policy-status inspection, referenced period status, entity inspection. Uploads are runtime artifacts in gitignored `data/uploads/`.
-- **Configuration page:** usable-capacity factor, room-sharing policy configuration/verification status, objective weights/thresholds, First-Fit/DSatur selection, DSatur search limit, SA enablement and parameters/seed.
-- **Results page:** scheduling status, timetable grouped by timeslot/cohort/section, multi-room allocations and student coverage, shared-room occupancy over actual intervals, independent validation report including policy-unverified status, initial/current/best/final objective costs, execution time, search effort, optimization history.
-- **Evaluation page:** conflict graph/problem statistics, algorithm comparisons, repeated-seed statistics, objective components, room utilization, cohort fairness, student gaps, rooms used, fragmentation, timeslots used.
-- **Export:** timetable and evaluation export in JSON and CSV including configuration/policy metadata and resolved timeslot/period intervals.
-- **Clarity:** distinguish current SA cost from best-so-far cost; clearly display policy assumptions, proposed-policy status (cross-cohort enrollment), availability limitations, and unresolved room-sharing configuration.
+- **Overview page (implemented):** dataset and latest-run metrics, completion progress, latest-run status, readiness for dataset/configuration/engine/results, one-click default demo quick start when empty, and next-step navigation.
+- **Dataset page (implemented):** JSON upload (CSV rejected), reproducible synthetic demo generation, capacity pre-check comparing usable seat-slots and student-exam sittings plus largest examination and largest room, structural/semantic validation issues, dataset statistics, explicit zero-enrollment examination notice with IDs, room-capacity and availability-window inspection, entity tables for students, examinations, rooms, timeslots, sections, and departments with a resource switcher, selectable derived cohort/section-membership views, referenced-period status with immutability/resolved intervals, and dataset JSON download. Uploaded/loaded datasets are held in Streamlit session memory only and are not persisted to `data/uploads/`; a sample gallery remains deferred.
+- **Configuration page (implemented):** usable-capacity factor, minimum break, room-sharing policy modes (including allowed pairs) and unverified status, official enrollment-policy information (no exception toggle), objective weights/thresholds, First-Fit/DSatur/DSatur+SA selection, DSatur search limit, SA parameters/seed, save validation, saved-configuration summary, and previous-result clearing.
+- **Timetable page (`pages/3_Results.py`, visible label Timetable; implemented):** calendar-first visualization tabs for a day × period calendar, actual-time timeline, day × period load map, agenda, and room occupancy board with actual resolved times, examination/department/academic-year/student-count/room cards, day/department/year/section/room/unscheduled filters and clear action, peak-demand summary, floating absolute-positioned inspector plus keyboard/reduced-motion support, narrow-screen agenda fallback, unscheduled tray, unresolved-placement reporting, scheduling/policy status, metrics, read-only schedule table, independent validation report, and JSON/CSV downloads.
+- **Run metrics page (implemented):** latest-run status/policy badges, objective and hard-violation metrics, peak-demand and student-load summaries, search effort and runtime, objective component breakdown, Simulated Annealing convergence chart/table, room occupancy timeline with usable-capacity warnings, and independent validation report.
+- **Evaluation page (implemented):** problem-preparation/conflict-graph statistics and edge table, algorithm comparisons with ECharts charts, repeated-seed statistics and per-seed chart, objective components, room utilization, cohort fairness, zero-enrollment count, student-gap/rooms-used/timeslots-used values, fragmentation, compactness, and validation status in comparison rows, plus JSON/CSV downloads. A graphical conflict-graph layout remains a deferred UI enhancement.
+- **Export:** timetable, allocation, evaluation, and benchmark export in JSON and CSV including configuration/policy metadata, resolved timeslot/period intervals, and zero-enrollment/unscheduled reporting.
+- **Clarity:** distinguish current SA cost from best-so-far cost; clearly display official enrollment policy, zero-enrollment notices, availability limitations, objective-assumption status, and unresolved room-sharing configuration.
 
 ---
 
@@ -416,7 +419,7 @@ Starts from a validated feasible timetable, maintains separate current and best 
 - **Performance:** support small/medium datasets; measurable runtime, memory where practical, search effort; appropriate indexes; no unsupported polynomial-time claims.
 - **Reproducibility:** explicit seeds, deterministic tie-breaking, experiment records include dataset/config/policies/resolved intervals/seed/environment.
 - **Reliability:** meaningful validation errors with structural/semantic classification; optimization failure preserves existing feasible timetable; distinct statuses; missing policy configuration explicitly reported; rollback correctness.
-- **Testability:** unit and integration tests independent of UI; boundary tests for temporal, availability, capacity, cross-cohort policy, period immutability, and shared-room policy rules.
+- **Testability:** unit and integration tests independent of UI; direct H1–H14 validator tests; boundary tests for temporal, availability, capacity, official cross-cohort policy, zero-enrollment handling/reporting, period immutability, shared-room policy rules, soft-versus-hard objective separation, and benchmark harness/configurable limits.
 - **Usability:** understandable configuration, statuses, policy limitations, validation reports, and visualizations.
 - **Security and data integrity:** treat uploads as untrusted, validate content, avoid unsafe execution/deserialization, use synthetic/anonymized examples.
 - **Dependencies and scope:** declare dependencies in `pyproject.toml`, maintain lockfile, no external solver replacing core algorithms, no unnecessary database/API/microservices/ML; infrastructure focused on technical configuration; export in data layer.
@@ -443,7 +446,9 @@ All use the same datasets, constraints, policies, objective, and measurement pro
 | Hard-constraint violations | Count and categories of H1–H14 violations |
 | Soft-objective cost and components | C(S) and S1–S5 values |
 | Execution time | Runtime |
-| Scheduled/unscheduled examinations | Completeness |
+| Scheduled/unscheduled examinations | Completeness, including expected-but-unscheduled IDs |
+| Zero-enrollment examinations | Count/IDs of scheduled examinations with no enrolled students |
+| Peak memory (where practical) | Measured Python peak allocation or documented proxy |
 | Room utilization | Occupancy vs usable capacity |
 | Cohort fairness | Round-based fairness measure |
 | Student gaps | Break/gap characteristics |
@@ -455,7 +460,7 @@ All use the same datasets, constraints, policies, objective, and measurement pro
 
 ## 10.3 Procedure and Statistics
 
-For each dataset: run First-Fit and DSatur, validate independently, record statuses/costs/time/effort; if DSatur is feasible run SA with at least ten distinct seeds, validate each result, record objective components and statistics. Report mean, minimum, maximum, standard deviation, mean execution time; retain failed/limited runs; do not report only the best run. Use synthetic datasets varying departments, cohorts, sections, variable section sizes, students, exams, rooms, capacities, periods, dates, overlapping timeslots, durations, availability, and sharing scenarios. Sensitivity analysis should vary objective weights, thresholds, capacity factor, search limits, SA parameters, and policy settings. Experiment records include dataset, algorithm, configuration, policies, seed, environment, status, costs, metrics, and effort.
+For each dataset: run First-Fit and DSatur, validate independently, record statuses/costs/time/effort; if DSatur is feasible run SA with at least ten distinct seeds, validate each result, record objective components and statistics. Report mean, minimum, maximum, standard deviation, mean execution time; retain failed/limited runs; do not report only the best run. Use deterministic committed small/medium/large benchmark datasets plus eleven committed scenarios and synthetic datasets varying departments, cohorts, sections, variable section sizes, students, exams, rooms, capacities, periods, dates, overlapping timeslots, durations, availability, eligibility, sharing, and zero-enrollment cases. Document measured benchmark/scenario comparisons with environment, configuration, statuses, quality, runtime, search effort, and peak-memory proxy in `docs/evaluation/benchmarks.md` with raw records under `results/`; the implemented harness defaults to ten seeds and omits SA records for proven DSatur infeasibility. Sensitivity analysis varies objective weights/thresholds/round unit, capacity factor, search limits, SA parameters, and policy settings one group at a time (`scheduler.evaluation.sensitivity`, documented in `docs/evaluation/sensitivity.md`). Experiment records include dataset, algorithm, configuration, policies, seed, environment, status, costs, metrics, and effort.
 
 ---
 
@@ -465,11 +470,11 @@ Detailed tests and edge cases are in `docs/design/09-testing-and-acceptance-crit
 
 ## 11.1 Unit Testing
 
-Test input/domain models, cohort/section/enrollment derivation, proposed cross-cohort enrollment classification, referenced TimePeriod immutability, explicit room availability semantics and overlapping-timeslot non-transfer, usable-capacity floor calculation, problem preparation, conflict graph, temporal and occupancy feasibility over actual intervals, H1–H14 individually, room allocation (single/multi-room, shared rooms, aggregate capacity, policy permitted/denied/missing/unverifiable, rollback), First-Fit, DSatur (selection, saturation, temporal awareness, backtracking, statuses), objective S1–S5 and C(S), Simulated Annealing (moves through shared allocation engine, policy checks, acceptance, cooling, best preservation, reproducibility), independent validator (each constraint, reconstructed occupancy/policy, corruptions), evaluation metrics, and exports including resolved intervals/policy metadata.
+Test input/domain models, cohort/section/enrollment derivation, official cross-cohort enrollment classification and legacy-setting reconciliation, zero-enrollment scheduling and explicit reporting, referenced TimePeriod immutability, explicit room availability semantics and overlapping-timeslot non-transfer, usable-capacity floor calculation, problem preparation, conflict graph, temporal and occupancy feasibility over actual intervals, H1–H14 individually including direct validator H2 cohort-index synchronization tests, room allocation (single/multi-room, shared rooms, aggregate capacity, policy permitted/denied/missing/unverifiable, rollback), First-Fit, DSatur (selection, saturation, temporal awareness, backtracking, statuses, accurate unscheduled IDs), objective S1–S5 and C(S) including soft-threshold/hard-feasibility separation, Simulated Annealing (moves through shared allocation engine, policy checks, acceptance, cooling, best preservation, reproducibility), independent validator (each constraint, reconstructed occupancy/policy, corruptions), evaluation metrics, deterministic benchmark specs/static JSON equality and configurable harness limits, and exports including resolved intervals/policy metadata and zero-enrollment/unscheduled fields.
 
 ## 11.2 Integration Testing
 
-Test JSON loading through derivation; structural vs semantic validation; preparation and graph construction; First-Fit/DSatur with shared room allocation and independent validation; cohort-synchronized multi-section scenario; shared-room policy permitted/denied/missing scenarios; overlapping-timeslot availability; partial-overlap aggregate capacity; DSatur + SA with room moves and validation; optimization failure preserving a timetable; evaluation/reporting; export and reload with resolved intervals; period-change rejection and status distinctions (including First-Fit failure not reported as infeasible).
+Test JSON loading through derivation; structural vs semantic validation; preparation and graph construction; First-Fit/DSatur with shared room allocation and independent validation; cohort-synchronized multi-section scenario; shared-room policy permitted/denied/missing scenarios; overlapping-timeslot availability; partial-overlap aggregate capacity; DSatur + SA with room moves and validation; optimization failure preserving a timetable; zero-enrollment dataset scheduling/evaluation/UI reporting; evaluation/reporting; benchmark harness configuration and exports; export and reload with resolved intervals; period-change rejection and status distinctions (including First-Fit failure not reported as infeasible).
 
 ## 11.3 Required Edge Cases
 
@@ -504,7 +509,7 @@ Test JSON loading through derivation; structural vs semantic validation; prepara
 29. Same logical examination across multiple sections assigned one timeslot with allocations covering every enrolled student once.
 30. Two sections of different logical examinations (or cohorts) sharing a room at different or overlapping times; overlapping requires capacity/policy compliance.
 31. Non-contiguous dates and overlapping timeslots; availability for one overlapping timeslot not transferred to another; partial-interval availability not treated as full coverage.
-32. Cross-cohort enrollment flagged as semantic proposed-policy violation by default unless explicitly approved exception.
+32. Cross-cohort enrollment rejected and flagged as a semantic official-policy violation; legacy exception settings are ignored; legitimate same-cohort enrollment passes.
 33. Referenced TimePeriod interval change rejected while retaining ID; new ID accepted; export preserves resolved interval metadata.
 34. Shared-room policy denied, missing, and unverifiable cases reported explicitly; no blanket exclusivity and no invented separation rule.
 35. Aggregate capacity violation across partially overlapping intervals detected; capacity exactly at limit accepted.
@@ -516,7 +521,7 @@ Test JSON loading through derivation; structural vs semantic validation; prepara
 
 ## 11.4 Acceptance Criteria
 
-Accepted when valid datasets load; invalid datasets produce meaningful errors with structural/semantic classification; cohorts/enrollment derive correctly; proposed cross-cohort policy and period-immutability violations are reported appropriately; conflict graph matches verified examples; temporal, availability, and capacity constraints use actual datetimes, explicit timeslot permissions, and aggregate occupancy; shared-room policy abstraction handles permitted/denied/missing/unverifiable cases without blanket exclusivity; room allocation supports multi-room/shared-room/student coverage/rollback; First-Fit/DSatur statuses are honest; all H1–H14 are independently detected by the validator using reconstructed state; S1–S5/C(S) match verified calculations; SA preserves feasibility/best solution and reproducibility; comparisons and exports include resolved intervals/policy metadata; automated tests pass.
+Accepted when valid datasets load; invalid datasets produce meaningful errors with structural/semantic classification; cohorts/enrollment derive correctly; official cross-cohort policy, zero-enrollment handling/reporting, and period-immutability rules are enforced/reported appropriately; conflict graph matches verified examples; temporal, availability, and capacity constraints use actual datetimes, explicit `available_intervals` coverage, and aggregate occupancy; shared-room policy abstraction handles permitted/denied/missing/unverifiable cases without blanket exclusivity; room allocation supports multi-room/shared-room/student coverage/rollback; First-Fit/DSatur statuses are honest and unscheduled IDs are accurate; all H1–H14 are independently detected by the validator using reconstructed state, including direct H2 cohort-index checks; S1–S5/C(S) match verified calculations and soft thresholds do not alter hard feasibility; SA preserves feasibility/best solution and reproducibility; deterministic benchmark datasets, configurable harness, measured records, comparisons, and exports include resolved intervals/policy metadata and zero-enrollment/unscheduled reporting; automated tests pass.
 
 ---
 
@@ -526,10 +531,11 @@ Risks include combinatorial complexity, DSatur limitations with temporal/interva
 
 Open decisions and decision status (detail in `docs/design/12-risks-limitations-and-future-work.md` section 12.11):
 
-- **Recommended initial decisions:** immutable referenced TimePeriods with resolved interval export; explicit `available_timeslot_ids` semantics with actual intervals; usable-capacity aggregation over actual overlapping intervals; dedicated reusable student-level allocation engine; configurable room-sharing policy abstraction with explicit missing/unverifiable reporting; centralized constraint engine plus independent validator; distinct statuses including non-exhaustive `SEARCH_LIMIT_REACHED`; package organization and `data/exporter.py` ownership of export.
-- **Proposed policy requiring university approval:** reject cross-cohort enrollment by default unless an explicitly approved exception exists.
+- **Recommended initial decisions:** immutable referenced TimePeriods with resolved interval export; explicit `available_intervals` coverage semantics with actual intervals; usable-capacity aggregation over actual overlapping intervals; dedicated reusable student-level allocation engine; configurable room-sharing policy abstraction with explicit missing/unverifiable reporting; centralized constraint engine plus independent validator; distinct statuses including non-exhaustive `SEARCH_LIMIT_REACHED`; package organization and `data/exporter.py` ownership of export.
+- **Official enrollment policy (implemented):** reject cross-cohort enrollment and report it as a semantic enrollment-policy violation; no exception toggle is provided; legacy exception settings are ignored on reconciliation.
+- **Explicit zero-enrollment behavior (implemented):** examinations with no enrolled students may be scheduled without room allocations and are reported explicitly in dataset summaries, results, evaluation metrics, UI, and exports.
 - **Unresolved university policy:** exact physical separation/integrity rules for different examinations sharing a room, including any distance/layout rules — unspecified; no numeric value may be invented.
-- **Remaining open architectural/evaluation questions:** efficient aggregate occupancy representation; efficient two-hour break enforcement; DSatur adaptation to temporal intervals; integration of room allocation with backtracking; room-allocation moves in Simulated Annealing; exact cohort fairness formula and round definition; mapping bounded/search-limit failures and missing-policy blocks to statuses; partial-period availability policy; independent validator policy-data details; zero-enrollment examination semantics.
+- **Remaining open policy/evaluation questions:** approved concrete room-sharing separation/integrity rules; university acceptance of the implemented fairness formula/round unit and default objective weights (documented as experimental assumptions); validation on university data or established external datasets beyond the implemented synthetic ten-seed benchmark, scenario, and one-group sensitivity experiments. Profiling-guided optimization has been measured and documented. The implementation covers the core engine, validation, evaluation, benchmark/scenario/sensitivity suite, presentation views, services, configuration, and Streamlit UI, with automated unit/integration tests.
 
 ---
 
@@ -567,7 +573,7 @@ Existing source modules from the earlier baseline must be migrated deliberately;
 
 # 15. Future Enhancements
 
-Potential future work includes advanced room-sharing/layout policies, richer room allocation/fragmentation optimization, additional graph-coloring heuristics and metaheuristics (tabu search, genetic algorithms), additional soft objectives, more advanced neighborhoods/repair operators, benchmark integration, persistent history and approval workflows, student information system integration, React/TypeScript + FastAPI interface, and multi-user/distributed collaboration. These are not initial requirements.
+Potential future work includes advanced room-sharing/layout policies, richer room allocation/fragmentation optimization, additional graph-coloring heuristics and metaheuristics (tabu search, genetic algorithms), additional soft objectives, more advanced neighborhoods/repair operators, integration/transformation of established external benchmark datasets beyond the implemented small/medium/large synthetic suite, persistent history and approval workflows, student information system integration, React/TypeScript + FastAPI interface, and multi-user/distributed collaboration. These are not initial requirements.
 
 ---
 
@@ -585,6 +591,6 @@ The initial pipeline will:
 6. Improve a feasible DSatur timetable using Simulated Annealing without violating hard constraints.
 7. Independently validate optimized timetables.
 8. Evaluate S1–S5 and C(S), compare algorithms, and report metrics and repeated-seed statistics.
-9. Visualize and export results with configuration, policy metadata, proposed-policy status, and resolved timeslot/period intervals.
+9. Visualize and export results with configuration, official enrollment policy metadata, zero-enrollment/unscheduled reporting, and resolved timeslot/period intervals.
 
 Priority is placed on correctness, constraint integrity, reproducibility, modularity, honest status reporting, and measurable experimental results.

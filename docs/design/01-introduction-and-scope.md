@@ -56,7 +56,8 @@ The initial version supports:
 - Students belonging to exactly one section, with enrollment derived from student records.
 - Cohorts derived as the pair `(department, academic_year)`.
 - Cohort-wide synchronization of common logical examinations, with enrollment derived from student records.
-- Proposed initial enrollment policy (pending university approval): students normally enroll only in examinations belonging to their own section-derived cohort; cross-cohort enrollment is rejected by default unless an approved exception exists.
+- Official enrollment policy: students enroll only in examinations belonging to their own section-derived cohort; cross-cohort enrollment is rejected and reported as a semantic enrollment-policy violation.
+- Explicit zero-enrollment handling: examinations with no enrolled students remain schedulable with empty room allocations and are reported explicitly in summaries, evaluation metrics, UI, and exports.
 - Multiple examinations, rooms, time periods, and timeslots.
 - Examination durations and examination-specific timeslot eligibility.
 - Time periods and dated timeslots, including skipped dates and overlapping timeslot definitions evaluated using actual intervals.
@@ -66,7 +67,7 @@ The initial version supports:
 - Total room occupancy tracking across simultaneously scheduled examinations.
 - Single-room and multi-room examination allocations with one room allocation per enrolled student per examination.
 - Different sections and different examinations sharing a room subject to usable capacity and the configured room-sharing/separation policy, including explicit reporting when policy information is missing or unverifiable.
-- Room availability semantics based on explicit permitted timeslot IDs (`null`/empty/list) with actual-interval coverage, capacity, and validation checks; overlapping timeslots do not transfer availability automatically.
+- Room availability semantics based on explicit `available_intervals` datetime windows (`null` unrestricted, empty unavailable, otherwise their union must cover the complete examination interval), with actual-interval coverage, capacity, and validation checks; overlapping timeslots never transfer availability.
 - Conflict graph construction and problem preparation.
 - First-Fit, DSatur with bounded backtracking, and Simulated Annealing.
 - Hard-constraint validation and soft-objective evaluation.
@@ -93,7 +94,7 @@ The initial version does not include:
 | Term | Definition |
 |---|---|
 | Department | An academic organizational unit that owns sections and cohorts |
-| Academic year | The year or level grouping within a department, such as `2026/2027` |
+| Academic year | Positive integer year identifier grouping sections within a department, such as `2026` |
 | Section | A student group within a department and academic year |
 | Cohort | The pair `(department, academic_year)` containing all sections of that department and academic year |
 | Student | An individual belonging to exactly one section and enrolled in examinations |
@@ -104,8 +105,8 @@ The initial version does not include:
 | Usable capacity | `floor(physical_capacity * factor)`, with configurable factor defaulting to `0.5`; the occupancy limit for a room at a given time |
 | TimePeriod | A named time-of-day window with a start time and end time; immutable once referenced by a Timeslot (recommended design) |
 | Timeslot | A dated examination opportunity defined by a date and a TimePeriod reference, mapped to actual start and end datetimes |
-| Cross-cohort enrollment | Proposed initial policy: a student normally enrolls only in examinations of their section-derived cohort; exceptions require university approval |
-| Room availability | Explicit permitted timeslot IDs for scheduling; actual datetime intervals determine coverage, overlap, and aggregate occupancy |
+| Cross-cohort enrollment | Official policy: a student may enroll only in examinations of their section-derived cohort; cross-cohort enrollment is rejected and reported as a semantic enrollment-policy violation (no exception toggle) |
+| Room availability | Explicit `available_intervals` datetime windows (`null` unrestricted, empty unavailable) whose union must cover the complete examination interval; actual datetime intervals determine coverage, overlap, and aggregate occupancy |
 | Room allocation | An assignment of enrolled students of an examination to a room |
 | Conflict | Two examinations sharing at least one student |
 | Conflict graph | A weighted undirected graph representing examination conflicts |
@@ -142,8 +143,8 @@ The project will be considered successful when it can:
 
 The exact physical separation and integrity policy for different examinations sharing a room is not yet specified. It must remain a configurable policy and is tracked as an unresolved decision in `12-risks-limitations-and-future-work.md`; missing/unverifiable policy information must be reported explicitly without inventing rules or silently imposing blanket exclusivity.
 
-The cross-cohort enrollment restriction is a proposed policy requiring university approval, not an established university rule. The initial system should reject cross-cohort enrollment by default unless an explicit approved exception is configured and must classify such violations as semantic enrollment-policy errors rather than structural reference errors.
+The official enrollment policy rejects cross-cohort enrollment and classifies such violations as semantic enrollment-policy errors rather than structural reference errors. No exception toggle is provided unless separately approved in the future; legacy exception settings are ignored when reconciling configuration. Zero-enrollment examinations are not validation errors, remain schedulable without room allocations, and must be reported explicitly rather than silently treated as having invented capacity or allocations.
 
-Treating referenced TimePeriods as immutable (and exporting resolved intervals) is a recommended initial design decision. Room availability uses explicit permitted timeslot IDs plus actual-interval checks as documented in documents 04 and 05.
+Treating referenced TimePeriods as immutable (and exporting resolved intervals) is a recommended initial design decision. Room availability uses explicit `available_intervals` datetime windows whose union must cover the complete examination interval, as documented in documents 04 and 05.
 
 Section student counts are determined from input data and must not be hardcoded. Room usable capacity, objective weights and thresholds, search limits, and Simulated Annealing parameters must be configurable and recorded with experimental results.
