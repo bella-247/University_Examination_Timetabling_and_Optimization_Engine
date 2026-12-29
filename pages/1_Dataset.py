@@ -207,294 +207,10 @@ if dataset is None:
     )
     st.stop()
 
-with st.expander("Edit dataset records", icon=":material/edit:"):
-    st.caption(
-        "Add, update, or remove rooms, examinations, students/enrollments, "
-        "and timeslots. Every change is validated immediately against domain "
-        "constraints; download the updated JSON below to persist it."
-    )
-    edit_tabs = st.tabs(
-        ["Rooms", "Examinations", "Students", "Timeslots"]
-    )
-    with edit_tabs[0]:
-        room_mode = st.radio(
-            "Room action",
-            ["Add room", "Update room", "Delete room"],
-            horizontal=True,
-            key="edit_room_mode",
-        )
-        if room_mode == "Add room":
-            with st.form("form_add_room"):
-                c1, c2, c3 = st.columns(3)
-                rid = c1.text_input("Room ID", value=f"R{len(dataset.rooms) + 1:03d}")
-                rname = c2.text_input("Name", value=f"Room {len(dataset.rooms) + 1}")
-                rcap = c3.number_input("Physical capacity", min_value=1, value=40, step=1)
-                if st.form_submit_button("Add room", type="primary"):
-                    try:
-                        updated = add_room(
-                            dataset,
-                            Room(id=rid.strip(), name=rname.strip(), physical_capacity=int(rcap)),
-                        )
-                        set_dataset(updated, dirty=True)
-                        st.success(f"Added room '{rid.strip()}'.")
-                        st.rerun()
-                    except (ValidationError, ValueError) as error:
-                        st.error(str(error))
-        elif room_mode == "Update room" and dataset.rooms:
-            sel_rid = st.selectbox(
-                "Select room",
-                [r.id for r in dataset.rooms],
-                key="edit_room_select",
-            )
-            cur_room = next(r for r in dataset.rooms if r.id == sel_rid)
-            with st.form("form_update_room"):
-                c1, c2 = st.columns(2)
-                rname = c1.text_input("Name", value=cur_room.name)
-                rcap = c2.number_input(
-                    "Physical capacity",
-                    min_value=1,
-                    value=int(cur_room.physical_capacity),
-                    step=1,
-                )
-                if st.form_submit_button("Save room", type="primary"):
-                    try:
-                        updated = update_room(
-                            dataset,
-                            cur_room.model_copy(
-                                update={"name": rname.strip(), "physical_capacity": int(rcap)}
-                            ),
-                        )
-                        set_dataset(updated, dirty=True)
-                        st.success(f"Updated room '{sel_rid}'.")
-                        st.rerun()
-                    except (ValidationError, ValueError) as error:
-                        st.error(str(error))
-        elif room_mode == "Delete room" and dataset.rooms:
-            del_rid = st.selectbox(
-                "Select room to delete",
-                [r.id for r in dataset.rooms],
-                key="delete_room_select",
-            )
-            confirm_del_room = st.checkbox(
-                f"Confirm deleting room '{del_rid}'",
-                key="confirm_delete_room",
-            )
-            if st.button("Delete room", disabled=not confirm_del_room, key="btn_delete_room"):
-                try:
-                    updated = delete_room(dataset, del_rid)
-                    set_dataset(updated, dirty=True)
-                    st.success(f"Deleted room '{del_rid}'.")
-                    st.rerun()
-                except ValueError as error:
-                    st.error(str(error))
-
-    with edit_tabs[1]:
-        exam_mode = st.radio(
-            "Examination action",
-            ["Add examination", "Update examination", "Delete examination"],
-            horizontal=True,
-            key="edit_exam_mode",
-        )
-        dept_ids = [d.id for d in dataset.departments]
-        if exam_mode == "Add examination" and dept_ids:
-            with st.form("form_add_exam"):
-                c1, c2, c3, c4 = st.columns(4)
-                eid = c1.text_input("Exam ID", value=f"EX{len(dataset.examinations) + 1:03d}")
-                ename = c2.text_input("Name", value=f"Examination {len(dataset.examinations) + 1}")
-                edur = c3.number_input("Duration (min)", min_value=15, value=120, step=15)
-                edept = c4.selectbox("Department", dept_ids)
-                eyear = st.number_input("Academic year", min_value=1, value=1, step=1)
-                if st.form_submit_button("Add examination", type="primary"):
-                    try:
-                        updated = add_examination(
-                            dataset,
-                            Examination(
-                                id=eid.strip(),
-                                name=ename.strip(),
-                                duration_minutes=int(edur),
-                                department_id=edept,
-                                academic_year=int(eyear),
-                            ),
-                        )
-                        set_dataset(updated, dirty=True)
-                        st.success(f"Added examination '{eid.strip()}'.")
-                        st.rerun()
-                    except (ValidationError, ValueError) as error:
-                        st.error(str(error))
-        elif exam_mode == "Update examination" and dataset.examinations:
-            sel_eid = st.selectbox(
-                "Select examination",
-                [e.id for e in dataset.examinations],
-                key="edit_exam_select",
-            )
-            cur_exam = next(e for e in dataset.examinations if e.id == sel_eid)
-            with st.form("form_update_exam"):
-                c1, c2 = st.columns(2)
-                ename = c1.text_input("Name", value=cur_exam.name)
-                edur = c2.number_input(
-                    "Duration (min)",
-                    min_value=15,
-                    value=int(cur_exam.duration_minutes),
-                    step=15,
-                )
-                if st.form_submit_button("Save examination", type="primary"):
-                    try:
-                        updated = update_examination(
-                            dataset,
-                            cur_exam.model_copy(
-                                update={"name": ename.strip(), "duration_minutes": int(edur)}
-                            ),
-                        )
-                        set_dataset(updated, dirty=True)
-                        st.success(f"Updated examination '{sel_eid}'.")
-                        st.rerun()
-                    except (ValidationError, ValueError) as error:
-                        st.error(str(error))
-        elif exam_mode == "Delete examination" and dataset.examinations:
-            del_eid = st.selectbox(
-                "Select examination to delete",
-                [e.id for e in dataset.examinations],
-                key="delete_exam_select",
-            )
-            cascade = st.checkbox(
-                "Remove this examination from enrolled students",
-                value=True,
-                key="cascade_delete_exam",
-            )
-            confirm_del_exam = st.checkbox(
-                f"Confirm deleting examination '{del_eid}'",
-                key="confirm_delete_exam",
-            )
-            if st.button("Delete examination", disabled=not confirm_del_exam, key="btn_delete_exam"):
-                try:
-                    updated = delete_examination(dataset, del_eid, cascade_enrollments=cascade)
-                    set_dataset(updated, dirty=True)
-                    st.success(f"Deleted examination '{del_eid}'.")
-                    st.rerun()
-                except ValueError as error:
-                    st.error(str(error))
-
-    with edit_tabs[2]:
-        student_mode = st.radio(
-            "Student action",
-            ["Add student", "Update enrollments", "Delete student"],
-            horizontal=True,
-            key="edit_student_mode",
-        )
-        section_ids = [s.id for s in dataset.sections]
-        exam_ids = [e.id for e in dataset.examinations]
-        if student_mode == "Add student" and section_ids:
-            with st.form("form_add_student"):
-                c1, c2, c3 = st.columns(3)
-                sid = c1.text_input("Student ID", value=f"ST{len(dataset.students) + 1:04d}")
-                sname = c2.text_input("Name", value=f"Student {len(dataset.students) + 1}")
-                ssec = c3.selectbox("Section", section_ids)
-                s_exams = st.multiselect("Enrolled examinations", exam_ids)
-                if st.form_submit_button("Add student", type="primary"):
-                    try:
-                        updated = add_student(
-                            dataset,
-                            Student(
-                                id=sid.strip(),
-                                name=sname.strip(),
-                                section_id=ssec,
-                                exam_ids=list(s_exams),
-                            ),
-                        )
-                        set_dataset(updated, dirty=True)
-                        st.success(f"Added student '{sid.strip()}'.")
-                        st.rerun()
-                    except (ValidationError, ValueError) as error:
-                        st.error(str(error))
-        elif student_mode == "Update enrollments" and dataset.students:
-            sel_sid = st.selectbox(
-                "Select student",
-                [s.id for s in dataset.students],
-                key="edit_student_select",
-            )
-            cur_student = next(s for s in dataset.students if s.id == sel_sid)
-            with st.form("form_update_student"):
-                sname = st.text_input("Name", value=cur_student.name)
-                s_exams = st.multiselect(
-                    "Enrolled examinations",
-                    exam_ids,
-                    default=[eid for eid in cur_student.exam_ids if eid in exam_ids],
-                )
-                if st.form_submit_button("Save student", type="primary"):
-                    try:
-                        updated = update_student(
-                            dataset,
-                            cur_student.model_copy(
-                                update={"name": sname.strip(), "exam_ids": list(s_exams)}
-                            ),
-                        )
-                        set_dataset(updated, dirty=True)
-                        st.success(f"Updated student '{sel_sid}'.")
-                        st.rerun()
-                    except (ValidationError, ValueError) as error:
-                        st.error(str(error))
-        elif student_mode == "Delete student" and dataset.students:
-            del_sid = st.selectbox(
-                "Select student to delete",
-                [s.id for s in dataset.students],
-                key="delete_student_select",
-            )
-            confirm_del_student = st.checkbox(
-                f"Confirm deleting student '{del_sid}'",
-                key="confirm_delete_student",
-            )
-            if st.button("Delete student", disabled=not confirm_del_student, key="btn_delete_student"):
-                try:
-                    updated = delete_student(dataset, del_sid)
-                    set_dataset(updated, dirty=True)
-                    st.success(f"Deleted student '{del_sid}'.")
-                    st.rerun()
-                except ValueError as error:
-                    st.error(str(error))
-
-    with edit_tabs[3]:
-        ts_mode = st.radio(
-            "Timeslot action",
-            ["Add timeslot", "Delete timeslot"],
-            horizontal=True,
-            key="edit_ts_mode",
-        )
-        period_ids = [p.id for p in dataset.time_periods]
-        if ts_mode == "Add timeslot" and period_ids:
-            with st.form("form_add_timeslot"):
-                c1, c2, c3 = st.columns(3)
-                tid = c1.text_input("Timeslot ID", value=f"TS{len(dataset.timeslots) + 1:03d}")
-                tdate = c2.date_input("Date")
-                tpid = c3.selectbox("Time period", period_ids)
-                if st.form_submit_button("Add timeslot", type="primary"):
-                    try:
-                        updated = add_timeslot(
-                            dataset,
-                            Timeslot(id=tid.strip(), date=tdate, period_id=tpid),
-                        )
-                        set_dataset(updated, dirty=True)
-                        st.success(f"Added timeslot '{tid.strip()}'.")
-                        st.rerun()
-                    except (ValidationError, ValueError) as error:
-                        st.error(str(error))
-        elif ts_mode == "Delete timeslot" and dataset.timeslots:
-            del_tid = st.selectbox(
-                "Select timeslot to delete",
-                [t.id for t in dataset.timeslots],
-                key="delete_ts_select",
-            )
-            confirm_del_ts = st.checkbox(
-                f"Confirm deleting timeslot '{del_tid}'",
-                key="confirm_delete_ts",
-            )
-            if st.button("Delete timeslot", disabled=not confirm_del_ts, key="btn_delete_ts"):
-                try:
-                    updated = delete_timeslot(dataset, del_tid)
-                    set_dataset(updated, dirty=True)
-                    st.success(f"Deleted timeslot '{del_tid}'.")
-                    st.rerun()
-                except ValueError as error:
-                    st.error(str(error))
+configuration = get_configuration()
+capacity_factor = (
+    configuration.capacity_factor if configuration is not None else 0.5
+)
 
 st.subheader("Dataset overview", icon=":material/analytics:")
 with st.container(horizontal=True):
@@ -504,10 +220,6 @@ with st.container(horizontal=True):
     else:
         st.badge("Saved / loaded", color="green")
 summary = DatasetService.summarize(dataset)
-configuration = get_configuration()
-capacity_factor = (
-    configuration.capacity_factor if configuration is not None else 0.5
-)
 render_metric_grid(
     [
         MetricSpec("Departments", summary["departments"]),
@@ -520,6 +232,446 @@ render_metric_grid(
         MetricSpec("Enrollments", summary["enrollments"]),
     ]
 )
+
+st.subheader("Explore dataset records", icon=":material/table_view:")
+periods = {period.id: period for period in dataset.time_periods}
+resources = {
+    "Students": pd.DataFrame(
+        [
+            {
+                "Student ID": item.id,
+                "Name": item.name,
+                "Section ID": item.section_id,
+                "Exam count": len(item.exam_ids),
+                "Exam IDs": ", ".join(item.exam_ids),
+            }
+            for item in dataset.students
+        ]
+    ),
+    "Examinations": pd.DataFrame(
+        [
+            {
+                "Exam ID": item.id,
+                "Examination": item.name,
+                "Department": item.department_id,
+                "Year": item.academic_year,
+                "Duration (min)": item.duration_minutes,
+                "Eligible timeslots": (
+                    "All"
+                    if item.eligible_timeslot_ids is None
+                    else (
+                        "None"
+                        if not item.eligible_timeslot_ids
+                        else ", ".join(item.eligible_timeslot_ids)
+                    )
+                ),
+            }
+            for item in dataset.examinations
+        ]
+    ),
+    "Rooms": pd.DataFrame(
+        [
+            {
+                "Room ID": item.id,
+                "Room name": item.name,
+                "Physical capacity": item.physical_capacity,
+                "Usable capacity": int(
+                    item.physical_capacity * capacity_factor
+                ),
+                "Availability": (
+                    "Unrestricted"
+                    if item.available_intervals is None
+                    else (
+                        "Unavailable"
+                        if not item.available_intervals
+                        else "; ".join(
+                            f"{interval.start_at.isoformat()} -> "
+                            f"{interval.end_at.isoformat()}"
+                            for interval in item.available_intervals
+                        )
+                    )
+                ),
+            }
+            for item in dataset.rooms
+        ]
+    ),
+    "Timeslots": pd.DataFrame(
+        [
+            {
+                "Timeslot ID": item.id,
+                "Date": item.date.isoformat(),
+                "Period ID": item.period_id,
+                "Period name": (
+                    periods[item.period_id].name
+                    if item.period_id in periods
+                    else ""
+                ),
+                "Start": (
+                    periods[item.period_id].start_time.strftime("%H:%M")
+                    if item.period_id in periods
+                    else ""
+                ),
+                "End": (
+                    periods[item.period_id].end_time.strftime("%H:%M")
+                    if item.period_id in periods
+                    else ""
+                ),
+            }
+            for item in dataset.timeslots
+        ]
+    ),
+    "Sections": pd.DataFrame(
+        [
+            {
+                "Section ID": item.id,
+                "Section name": item.name,
+                "Department": item.department_id,
+                "Academic year": item.academic_year,
+            }
+            for item in dataset.sections
+        ]
+    ),
+    "Departments": pd.DataFrame(
+        [
+            {"Department ID": item.id, "Department name": item.name}
+            for item in dataset.departments
+        ]
+    ),
+}
+selected_resource = (
+    st.segmented_control(
+        "Select resource",
+        options=list(resources.keys()),
+        default="Students",
+        key="dataset_resource_view",
+        label_visibility="collapsed",
+    )
+    or "Students"
+)
+selected_records = resources[selected_resource]
+record_count = len(selected_records)
+record_noun = {
+    "Students": "student",
+    "Examinations": "examination",
+    "Rooms": "room",
+    "Timeslots": "timeslot",
+    "Sections": "section",
+    "Departments": "department",
+}[selected_resource]
+record_label = f"{record_noun}{'' if record_count == 1 else 's'}"
+st.caption(
+    f"{record_count:,} {record_label} · Select a resource to inspect its "
+    "fields, then sort or search the table."
+)
+search_query = st.text_input(
+    "Search records",
+    placeholder=f"Search {selected_resource.lower()} by any field",
+    key="dataset_record_search",
+)
+if search_query.strip() and not selected_records.empty:
+    matches = selected_records.astype(str).apply(
+        lambda column: column.str.contains(
+            search_query.strip(), case=False, regex=False, na=False
+        )
+    ).any(axis=1)
+    selected_records = selected_records.loc[matches]
+    st.caption(f"Showing {len(selected_records):,} matching records")
+st.dataframe(
+    selected_records,
+    width="stretch",
+    height=420,
+    hide_index=True,
+    alt=f"{selected_resource} records in the loaded dataset.",
+)
+
+
+st.subheader("Manage dataset records", icon=":material/edit:")
+st.caption(
+    "Add, update, or remove records by resource. Changes are validated "
+    "against domain constraints and are included in the JSON download."
+)
+edit_tabs = st.tabs(
+    ["Rooms", "Examinations", "Students", "Timeslots"]
+)
+with edit_tabs[0]:
+    room_mode = st.radio(
+        "Room action",
+        ["Add room", "Update room", "Delete room"],
+        horizontal=True,
+        key="edit_room_mode",
+    )
+    if room_mode == "Add room":
+        with st.form("form_add_room"):
+            c1, c2, c3 = st.columns(3)
+            rid = c1.text_input("Room ID", value=f"R{len(dataset.rooms) + 1:03d}")
+            rname = c2.text_input("Name", value=f"Room {len(dataset.rooms) + 1}")
+            rcap = c3.number_input("Physical capacity", min_value=1, value=40, step=1)
+            if st.form_submit_button("Add room", type="primary"):
+                try:
+                    updated = add_room(
+                        dataset,
+                        Room(id=rid.strip(), name=rname.strip(), physical_capacity=int(rcap)),
+                    )
+                    set_dataset(updated, dirty=True)
+                    st.success(f"Added room '{rid.strip()}'.")
+                    st.rerun()
+                except (ValidationError, ValueError) as error:
+                    st.error(str(error))
+    elif room_mode == "Update room" and dataset.rooms:
+        sel_rid = st.selectbox(
+            "Select room",
+            [r.id for r in dataset.rooms],
+            key="edit_room_select",
+        )
+        cur_room = next(r for r in dataset.rooms if r.id == sel_rid)
+        with st.form("form_update_room"):
+            c1, c2 = st.columns(2)
+            rname = c1.text_input("Name", value=cur_room.name)
+            rcap = c2.number_input(
+                "Physical capacity",
+                min_value=1,
+                value=int(cur_room.physical_capacity),
+                step=1,
+            )
+            if st.form_submit_button("Save room", type="primary"):
+                try:
+                    updated = update_room(
+                        dataset,
+                        cur_room.model_copy(
+                            update={"name": rname.strip(), "physical_capacity": int(rcap)}
+                        ),
+                    )
+                    set_dataset(updated, dirty=True)
+                    st.success(f"Updated room '{sel_rid}'.")
+                    st.rerun()
+                except (ValidationError, ValueError) as error:
+                    st.error(str(error))
+    elif room_mode == "Delete room" and dataset.rooms:
+        del_rid = st.selectbox(
+            "Select room to delete",
+            [r.id for r in dataset.rooms],
+            key="delete_room_select",
+        )
+        confirm_del_room = st.checkbox(
+            f"Confirm deleting room '{del_rid}'",
+            key="confirm_delete_room",
+        )
+        if st.button("Delete room", disabled=not confirm_del_room, key="btn_delete_room"):
+            try:
+                updated = delete_room(dataset, del_rid)
+                set_dataset(updated, dirty=True)
+                st.success(f"Deleted room '{del_rid}'.")
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
+
+with edit_tabs[1]:
+    exam_mode = st.radio(
+        "Examination action",
+        ["Add examination", "Update examination", "Delete examination"],
+        horizontal=True,
+        key="edit_exam_mode",
+    )
+    dept_ids = [d.id for d in dataset.departments]
+    if exam_mode == "Add examination" and dept_ids:
+        with st.form("form_add_exam"):
+            c1, c2, c3, c4 = st.columns(4)
+            eid = c1.text_input("Exam ID", value=f"EX{len(dataset.examinations) + 1:03d}")
+            ename = c2.text_input("Name", value=f"Examination {len(dataset.examinations) + 1}")
+            edur = c3.number_input("Duration (min)", min_value=15, value=120, step=15)
+            edept = c4.selectbox("Department", dept_ids)
+            eyear = st.number_input("Academic year", min_value=1, value=1, step=1)
+            if st.form_submit_button("Add examination", type="primary"):
+                try:
+                    updated = add_examination(
+                        dataset,
+                        Examination(
+                            id=eid.strip(),
+                            name=ename.strip(),
+                            duration_minutes=int(edur),
+                            department_id=edept,
+                            academic_year=int(eyear),
+                        ),
+                    )
+                    set_dataset(updated, dirty=True)
+                    st.success(f"Added examination '{eid.strip()}'.")
+                    st.rerun()
+                except (ValidationError, ValueError) as error:
+                    st.error(str(error))
+    elif exam_mode == "Update examination" and dataset.examinations:
+        sel_eid = st.selectbox(
+            "Select examination",
+            [e.id for e in dataset.examinations],
+            key="edit_exam_select",
+        )
+        cur_exam = next(e for e in dataset.examinations if e.id == sel_eid)
+        with st.form("form_update_exam"):
+            c1, c2 = st.columns(2)
+            ename = c1.text_input("Name", value=cur_exam.name)
+            edur = c2.number_input(
+                "Duration (min)",
+                min_value=15,
+                value=int(cur_exam.duration_minutes),
+                step=15,
+            )
+            if st.form_submit_button("Save examination", type="primary"):
+                try:
+                    updated = update_examination(
+                        dataset,
+                        cur_exam.model_copy(
+                            update={"name": ename.strip(), "duration_minutes": int(edur)}
+                        ),
+                    )
+                    set_dataset(updated, dirty=True)
+                    st.success(f"Updated examination '{sel_eid}'.")
+                    st.rerun()
+                except (ValidationError, ValueError) as error:
+                    st.error(str(error))
+    elif exam_mode == "Delete examination" and dataset.examinations:
+        del_eid = st.selectbox(
+            "Select examination to delete",
+            [e.id for e in dataset.examinations],
+            key="delete_exam_select",
+        )
+        cascade = st.checkbox(
+            "Remove this examination from enrolled students",
+            value=True,
+            key="cascade_delete_exam",
+        )
+        confirm_del_exam = st.checkbox(
+            f"Confirm deleting examination '{del_eid}'",
+            key="confirm_delete_exam",
+        )
+        if st.button("Delete examination", disabled=not confirm_del_exam, key="btn_delete_exam"):
+            try:
+                updated = delete_examination(dataset, del_eid, cascade_enrollments=cascade)
+                set_dataset(updated, dirty=True)
+                st.success(f"Deleted examination '{del_eid}'.")
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
+
+with edit_tabs[2]:
+    student_mode = st.radio(
+        "Student action",
+        ["Add student", "Update enrollments", "Delete student"],
+        horizontal=True,
+        key="edit_student_mode",
+    )
+    section_ids = [s.id for s in dataset.sections]
+    exam_ids = [e.id for e in dataset.examinations]
+    if student_mode == "Add student" and section_ids:
+        with st.form("form_add_student"):
+            c1, c2, c3 = st.columns(3)
+            sid = c1.text_input("Student ID", value=f"ST{len(dataset.students) + 1:04d}")
+            sname = c2.text_input("Name", value=f"Student {len(dataset.students) + 1}")
+            ssec = c3.selectbox("Section", section_ids)
+            s_exams = st.multiselect("Enrolled examinations", exam_ids)
+            if st.form_submit_button("Add student", type="primary"):
+                try:
+                    updated = add_student(
+                        dataset,
+                        Student(
+                            id=sid.strip(),
+                            name=sname.strip(),
+                            section_id=ssec,
+                            exam_ids=list(s_exams),
+                        ),
+                    )
+                    set_dataset(updated, dirty=True)
+                    st.success(f"Added student '{sid.strip()}'.")
+                    st.rerun()
+                except (ValidationError, ValueError) as error:
+                    st.error(str(error))
+    elif student_mode == "Update enrollments" and dataset.students:
+        sel_sid = st.selectbox(
+            "Select student",
+            [s.id for s in dataset.students],
+            key="edit_student_select",
+        )
+        cur_student = next(s for s in dataset.students if s.id == sel_sid)
+        with st.form("form_update_student"):
+            sname = st.text_input("Name", value=cur_student.name)
+            s_exams = st.multiselect(
+                "Enrolled examinations",
+                exam_ids,
+                default=[eid for eid in cur_student.exam_ids if eid in exam_ids],
+            )
+            if st.form_submit_button("Save student", type="primary"):
+                try:
+                    updated = update_student(
+                        dataset,
+                        cur_student.model_copy(
+                            update={"name": sname.strip(), "exam_ids": list(s_exams)}
+                        ),
+                    )
+                    set_dataset(updated, dirty=True)
+                    st.success(f"Updated student '{sel_sid}'.")
+                    st.rerun()
+                except (ValidationError, ValueError) as error:
+                    st.error(str(error))
+    elif student_mode == "Delete student" and dataset.students:
+        del_sid = st.selectbox(
+            "Select student to delete",
+            [s.id for s in dataset.students],
+            key="delete_student_select",
+        )
+        confirm_del_student = st.checkbox(
+            f"Confirm deleting student '{del_sid}'",
+            key="confirm_delete_student",
+        )
+        if st.button("Delete student", disabled=not confirm_del_student, key="btn_delete_student"):
+            try:
+                updated = delete_student(dataset, del_sid)
+                set_dataset(updated, dirty=True)
+                st.success(f"Deleted student '{del_sid}'.")
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
+
+with edit_tabs[3]:
+    ts_mode = st.radio(
+        "Timeslot action",
+        ["Add timeslot", "Delete timeslot"],
+        horizontal=True,
+        key="edit_ts_mode",
+    )
+    period_ids = [p.id for p in dataset.time_periods]
+    if ts_mode == "Add timeslot" and period_ids:
+        with st.form("form_add_timeslot"):
+            c1, c2, c3 = st.columns(3)
+            tid = c1.text_input("Timeslot ID", value=f"TS{len(dataset.timeslots) + 1:03d}")
+            tdate = c2.date_input("Date")
+            tpid = c3.selectbox("Time period", period_ids)
+            if st.form_submit_button("Add timeslot", type="primary"):
+                try:
+                    updated = add_timeslot(
+                        dataset,
+                        Timeslot(id=tid.strip(), date=tdate, period_id=tpid),
+                    )
+                    set_dataset(updated, dirty=True)
+                    st.success(f"Added timeslot '{tid.strip()}'.")
+                    st.rerun()
+                except (ValidationError, ValueError) as error:
+                    st.error(str(error))
+    elif ts_mode == "Delete timeslot" and dataset.timeslots:
+        del_tid = st.selectbox(
+            "Select timeslot to delete",
+            [t.id for t in dataset.timeslots],
+            key="delete_ts_select",
+        )
+        confirm_del_ts = st.checkbox(
+            f"Confirm deleting timeslot '{del_tid}'",
+            key="confirm_delete_ts",
+        )
+        if st.button("Delete timeslot", disabled=not confirm_del_ts, key="btn_delete_ts"):
+            try:
+                updated = delete_timeslot(dataset, del_tid)
+                set_dataset(updated, dirty=True)
+                st.success(f"Deleted timeslot '{del_tid}'.")
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
 
 capacity_precheck = build_dataset_capacity_precheck(
     dataset,
@@ -692,125 +844,3 @@ else:
         alt="Referenced time periods with immutability status, resolved "
         "interval counts, and earliest and latest resolved bounds.",
     )
-
-st.subheader("Dataset contents", icon=":material/table_view:")
-periods = {period.id: period for period in dataset.time_periods}
-resources = {
-    "Students": pd.DataFrame(
-        [
-            {
-                "Student ID": item.id,
-                "Name": item.name,
-                "Section ID": item.section_id,
-                "Exam count": len(item.exam_ids),
-                "Exam IDs": ", ".join(item.exam_ids),
-            }
-            for item in dataset.students
-        ]
-    ),
-    "Examinations": pd.DataFrame(
-        [
-            {
-                "Exam ID": item.id,
-                "Examination": item.name,
-                "Department": item.department_id,
-                "Year": item.academic_year,
-                "Duration (min)": item.duration_minutes,
-                "Eligible timeslots": (
-                    "All"
-                    if item.eligible_timeslot_ids is None
-                    else (
-                        "None"
-                        if not item.eligible_timeslot_ids
-                        else ", ".join(item.eligible_timeslot_ids)
-                    )
-                ),
-            }
-            for item in dataset.examinations
-        ]
-    ),
-    "Rooms": pd.DataFrame(
-        [
-            {
-                "Room ID": item.id,
-                "Room name": item.name,
-                "Physical capacity": item.physical_capacity,
-                "Usable capacity": int(
-                    item.physical_capacity * capacity_factor
-                ),
-                "Availability": (
-                    "Unrestricted"
-                    if item.available_intervals is None
-                    else (
-                        "Unavailable"
-                        if not item.available_intervals
-                        else "; ".join(
-                            f"{interval.start_at.isoformat()} -> "
-                            f"{interval.end_at.isoformat()}"
-                            for interval in item.available_intervals
-                        )
-                    )
-                ),
-            }
-            for item in dataset.rooms
-        ]
-    ),
-    "Timeslots": pd.DataFrame(
-        [
-            {
-                "Timeslot ID": item.id,
-                "Date": item.date.isoformat(),
-                "Period ID": item.period_id,
-                "Period name": (
-                    periods[item.period_id].name
-                    if item.period_id in periods
-                    else ""
-                ),
-                "Start": (
-                    periods[item.period_id].start_time.strftime("%H:%M")
-                    if item.period_id in periods
-                    else ""
-                ),
-                "End": (
-                    periods[item.period_id].end_time.strftime("%H:%M")
-                    if item.period_id in periods
-                    else ""
-                ),
-            }
-            for item in dataset.timeslots
-        ]
-    ),
-    "Sections": pd.DataFrame(
-        [
-            {
-                "Section ID": item.id,
-                "Section name": item.name,
-                "Department": item.department_id,
-                "Academic year": item.academic_year,
-            }
-            for item in dataset.sections
-        ]
-    ),
-    "Departments": pd.DataFrame(
-        [
-            {"Department ID": item.id, "Department name": item.name}
-            for item in dataset.departments
-        ]
-    ),
-}
-selected_resource = (
-    st.segmented_control(
-        "Select resource",
-        options=list(resources.keys()),
-        default="Students",
-        key="dataset_resource_view",
-        label_visibility="collapsed",
-    )
-    or "Students"
-)
-st.dataframe(
-    resources[selected_resource],
-    width="stretch",
-    hide_index=True,
-    alt=f"{selected_resource} records in the loaded dataset.",
-)
