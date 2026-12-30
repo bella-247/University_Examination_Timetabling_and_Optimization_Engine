@@ -44,6 +44,11 @@ render_page_header(
         "Inspect the validated schedule by calendar, timeline, load map, "
         "agenda, or room board, and export the latest run."
     ),
+    help_content=(
+        "Run the configured scheduler from the action near the top of this "
+        "page. Once a result is available, switch among calendar, timeline, "
+        "load map, agenda, and room board views, then export the schedule."
+    ),
 )
 
 dataset = get_dataset()

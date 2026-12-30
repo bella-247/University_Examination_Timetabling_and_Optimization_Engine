@@ -13,6 +13,18 @@ dataset_page = st.Page(
     icon=":material/database:",
 )
 
+dataset_manager_page = st.Page(
+    "pages/1_Dataset_Manage.py",
+    title="Manage data",
+    icon=":material/edit_note:",
+)
+
+dataset_quality_page = st.Page(
+    "pages/1_Dataset_Quality.py",
+    title="Data quality",
+    icon=":material/task_alt:",
+)
+
 configuration_page = st.Page(
     "pages/2_Configuration.py",
     title="Configuration",
@@ -44,6 +56,8 @@ def get_navigation():
             "Workspace": [
                 overview_page,
                 dataset_page,
+                dataset_manager_page,
+                dataset_quality_page,
                 configuration_page,
             ],
             "Analysis": [

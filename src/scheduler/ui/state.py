@@ -9,6 +9,7 @@ from scheduler.preparation.problem_builder import SchedulingProblem
 DATASET_KEY = "dataset"
 DATASET_NAME_KEY = "dataset_name"
 DATASET_DIRTY_KEY = "dataset_dirty"
+DATASET_REVISION_KEY = "dataset_revision"
 PROBLEM_KEY = "problem"
 CONFIGURATION_KEY = "configuration"
 LATEST_RUN_KEY = "latest_run"
@@ -31,6 +32,8 @@ def initialize_state() -> None:
         st.session_state[DATASET_NAME_KEY] = "Unsaved dataset"
     if DATASET_DIRTY_KEY not in st.session_state:
         st.session_state[DATASET_DIRTY_KEY] = False
+    if DATASET_REVISION_KEY not in st.session_state:
+        st.session_state[DATASET_REVISION_KEY] = 0
 
 
 def get_dataset() -> Dataset | None:
@@ -48,6 +51,11 @@ def is_dataset_dirty() -> bool:
     return bool(st.session_state.get(DATASET_DIRTY_KEY, False))
 
 
+def get_dataset_revision() -> int:
+    initialize_state()
+    return int(st.session_state[DATASET_REVISION_KEY])
+
+
 def mark_dataset_saved(name: str | None = None) -> None:
     initialize_state()
     if name is not None:
@@ -63,12 +71,19 @@ def set_dataset(
 ) -> None:
     initialize_state()
     st.session_state[DATASET_KEY] = dataset
+    st.session_state[DATASET_REVISION_KEY] += 1
     if name is not None:
         st.session_state[DATASET_NAME_KEY] = name
     st.session_state[DATASET_DIRTY_KEY] = dirty
     st.session_state[PROBLEM_KEY] = None
     st.session_state[CONFIGURATION_KEY] = None
     clear_results()
+
+
+def create_empty_dataset(name: str = "Untitled dataset") -> Dataset:
+    dataset = Dataset()
+    set_dataset(dataset, name=name, dirty=True)
+    return dataset
 
 
 def get_problem() -> SchedulingProblem | None:

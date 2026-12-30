@@ -101,6 +101,16 @@ def add_section(dataset: Dataset, section: Section) -> Dataset:
     return _replace(dataset, sections=[*dataset.sections, section])
 
 
+def update_section(dataset: Dataset, section: Section) -> Dataset:
+    if not any(item.id == section.id for item in dataset.sections):
+        raise ValueError(f"Section '{section.id}' does not exist.")
+    sections = [
+        section if item.id == section.id else item
+        for item in dataset.sections
+    ]
+    return _replace(dataset, sections=sections)
+
+
 def delete_section(dataset: Dataset, section_id: str) -> Dataset:
     if not any(s.id == section_id for s in dataset.sections):
         raise ValueError(f"Section '{section_id}' does not exist.")
@@ -118,6 +128,16 @@ def add_department(dataset: Dataset, department: Department) -> Dataset:
     if any(d.id == department.id for d in dataset.departments):
         raise ValueError(f"Department '{department.id}' already exists.")
     return _replace(dataset, departments=[*dataset.departments, department])
+
+
+def update_department(dataset: Dataset, department: Department) -> Dataset:
+    if not any(item.id == department.id for item in dataset.departments):
+        raise ValueError(f"Department '{department.id}' does not exist.")
+    departments = [
+        department if item.id == department.id else item
+        for item in dataset.departments
+    ]
+    return _replace(dataset, departments=departments)
 
 
 def delete_department(dataset: Dataset, department_id: str) -> Dataset:
@@ -145,6 +165,25 @@ def add_time_period(dataset: Dataset, period: TimePeriod) -> Dataset:
     return _replace(dataset, time_periods=[*dataset.time_periods, period])
 
 
+def update_time_period(dataset: Dataset, period: TimePeriod) -> Dataset:
+    if not any(item.id == period.id for item in dataset.time_periods):
+        raise ValueError(f"Time period '{period.id}' does not exist.")
+    references = [
+        item.id for item in dataset.timeslots if item.period_id == period.id
+    ]
+    if references:
+        raise ValueError(
+            f"Cannot update time period '{period.id}' because it is used by "
+            f"{len(references)} timeslot(s). Update or remove those timeslots "
+            "first."
+        )
+    periods = [
+        period if item.id == period.id else item
+        for item in dataset.time_periods
+    ]
+    return _replace(dataset, time_periods=periods)
+
+
 def delete_time_period(dataset: Dataset, period_id: str) -> Dataset:
     if not any(p.id == period_id for p in dataset.time_periods):
         raise ValueError(f"Time period '{period_id}' does not exist.")
@@ -162,6 +201,16 @@ def add_timeslot(dataset: Dataset, timeslot: Timeslot) -> Dataset:
     if any(t.id == timeslot.id for t in dataset.timeslots):
         raise ValueError(f"Timeslot '{timeslot.id}' already exists.")
     return _replace(dataset, timeslots=[*dataset.timeslots, timeslot])
+
+
+def update_timeslot(dataset: Dataset, timeslot: Timeslot) -> Dataset:
+    if not any(item.id == timeslot.id for item in dataset.timeslots):
+        raise ValueError(f"Timeslot '{timeslot.id}' does not exist.")
+    timeslots = [
+        timeslot if item.id == timeslot.id else item
+        for item in dataset.timeslots
+    ]
+    return _replace(dataset, timeslots=timeslots)
 
 
 def delete_timeslot(dataset: Dataset, timeslot_id: str) -> Dataset:

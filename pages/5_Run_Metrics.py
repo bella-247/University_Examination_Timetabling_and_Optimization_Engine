@@ -35,6 +35,11 @@ render_page_header(
         "Runtime, objective breakdown, Simulated Annealing convergence, and "
         "independent constraint validation for the latest scheduling run."
     ),
+    help_content=(
+        "Inspect how the latest run performed and whether its result passes "
+        "independent constraint validation. Use the objective breakdown and "
+        "convergence details to diagnose a run, then adjust Configuration if needed."
+    ),
 )
 
 problem = get_problem()

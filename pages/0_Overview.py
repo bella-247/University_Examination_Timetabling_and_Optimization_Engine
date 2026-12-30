@@ -34,6 +34,11 @@ render_page_header(
         "Readiness, latest results, and the next step for the current "
         "examination scheduling workspace."
     ),
+    help_content=(
+        "Use this page to see what is ready and where the current scheduling "
+        "run stands. Follow the next-step link in Readiness: create or review "
+        "the dataset, save a configuration, or open the latest timetable."
+    ),
 )
 
 dataset = get_dataset()

@@ -43,6 +43,11 @@ render_page_header(
         "resource utilization, and runtime, and inspect repeated Simulated "
         "Annealing runs."
     ),
+    help_content=(
+        "Use the evaluation controls to compare algorithm quality, resource "
+        "use, and runtime across scenarios or repeated runs. The dataset and "
+        "a saved scheduler configuration are required before evaluation."
+    ),
 )
 
 dataset = get_dataset()

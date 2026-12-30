@@ -32,6 +32,11 @@ render_page_header(
         "Define hard-constraint settings, room-sharing policy, objective "
         "weights, and algorithm parameters before generating a timetable."
     ),
+    help_content=(
+        "Choose a scheduling algorithm, set hard constraints and room-sharing "
+        "rules, and tune soft-objective weights or optimization settings. Save "
+        "the configuration before opening Timetable to run the scheduler."
+    ),
 )
 
 dataset = get_dataset()
