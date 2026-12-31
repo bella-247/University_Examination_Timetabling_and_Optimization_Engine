@@ -10,8 +10,10 @@ from scheduler.ui.dataset_manager import render_dataset_manager
 from scheduler.ui.state import (
     get_dataset,
     get_dataset_name,
+    get_dataset_undo_stack,
     initialize_state,
     is_dataset_dirty,
+    undo_last_dataset_edit,
 )
 
 initialize_state()
@@ -37,11 +39,24 @@ if dataset is None:
     st.page_link("pages/1_Dataset.py", label="Open Dataset", icon=":material/database:")
     st.stop()
 
-with st.container(horizontal=True):
+status_col, undo_col = st.columns([4, 1], vertical_alignment="center")
+with status_col:
     st.caption(f"Active dataset: **{get_dataset_name()}**")
     if is_dataset_dirty():
         st.badge("Unsaved in this session", color="orange")
     else:
         st.badge("Exported or imported", color="green")
+    undo_depth = len(get_dataset_undo_stack())
+    st.caption(f"Undo history: {undo_depth} change(s) · most recent first")
+with undo_col:
+    if st.button(
+        "Undo last change",
+        icon=":material/undo:",
+        disabled=undo_depth == 0,
+        width="stretch",
+        key="dataset_undo_last",
+    ):
+        undo_last_dataset_edit()
+        st.rerun()
 st.page_link("pages/1_Dataset.py", label="Dataset overview and export", icon=":material/arrow_back:")
 render_dataset_manager(dataset)

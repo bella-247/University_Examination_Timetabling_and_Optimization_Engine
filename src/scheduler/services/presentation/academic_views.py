@@ -242,6 +242,45 @@ def examination_cohort_label(
     return f"{department_id} / Year {academic_year}"
 
 
+def _group_by_cohort(problem: SchedulingProblem) -> dict[str, list[str]]:
+    grouped: dict[str, list[str]] = defaultdict(list)
+    for examination in sorted(
+        problem.dataset.examinations,
+        key=lambda item: item.id,
+    ):
+        label = examination_cohort_label(
+            examination.department_id,
+            examination.academic_year,
+        )
+        grouped[label].append(examination.id)
+    return grouped
+
+
+def _group_by_section(problem: SchedulingProblem) -> dict[str, list[str]]:
+    grouped: dict[str, list[str]] = defaultdict(list)
+    section_by_id = {
+        section.id: section for section in problem.dataset.sections
+    }
+    section_map = build_exam_section_map(problem)
+    for examination in sorted(
+        problem.dataset.examinations,
+        key=lambda item: item.id,
+    ):
+        section_ids = section_map.get(examination.id, ())
+        if not section_ids:
+            grouped["Unassigned"].append(examination.id)
+            continue
+        for section_id in section_ids:
+            section = section_by_id.get(section_id)
+            label = (
+                "Unassigned"
+                if section is None
+                else f"{section.id} ({section.department_id} / Year {section.academic_year})"
+            )
+            grouped[label].append(examination.id)
+    return grouped
+
+
 def build_timetable_groupings(
     problem: SchedulingProblem,
     group_by: str,
@@ -249,40 +288,11 @@ def build_timetable_groupings(
     normalized = group_by.strip().lower()
     if normalized not in {"cohort", "section"}:
         raise ValueError("group_by must be 'cohort' or 'section'.")
-    grouped: dict[str, list[str]] = defaultdict(list)
-    if normalized == "cohort":
-        for examination in sorted(
-            problem.dataset.examinations,
-            key=lambda item: item.id,
-        ):
-            label = examination_cohort_label(
-                examination.department_id,
-                examination.academic_year,
-            )
-            grouped[label].append(examination.id)
-    else:
-        section_by_id = {
-            section.id: section for section in problem.dataset.sections
-        }
-        section_map = build_exam_section_map(problem)
-        for examination in sorted(
-            problem.dataset.examinations,
-            key=lambda item: item.id,
-        ):
-            section_ids = section_map.get(examination.id, ())
-            if not section_ids:
-                grouped["Unassigned"].append(examination.id)
-                continue
-            for section_id in section_ids:
-                section = section_by_id.get(section_id)
-                if section is None:
-                    grouped["Unassigned"].append(examination.id)
-                    continue
-                label = (
-                    f"{section.id} ({section.department_id} / "
-                    f"Year {section.academic_year})"
-                )
-                grouped[label].append(examination.id)
+    grouped = (
+        _group_by_cohort(problem)
+        if normalized == "cohort"
+        else _group_by_section(problem)
+    )
     return tuple(
         TimetableGrouping(
             group_by=normalized,

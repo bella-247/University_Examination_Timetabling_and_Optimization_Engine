@@ -5,11 +5,13 @@ import streamlit as st
 from scheduler.domain.dataset import Dataset
 from scheduler.infrastructure import EngineConfiguration
 from scheduler.preparation.problem_builder import SchedulingProblem
+from scheduler.ui.dataset_undo_stack import DatasetUndoStack
 
 DATASET_KEY = "dataset"
 DATASET_NAME_KEY = "dataset_name"
 DATASET_DIRTY_KEY = "dataset_dirty"
 DATASET_REVISION_KEY = "dataset_revision"
+DATASET_UNDO_STACK_KEY = "dataset_undo_stack"
 PROBLEM_KEY = "problem"
 CONFIGURATION_KEY = "configuration"
 LATEST_RUN_KEY = "latest_run"
@@ -34,6 +36,8 @@ def initialize_state() -> None:
         st.session_state[DATASET_DIRTY_KEY] = False
     if DATASET_REVISION_KEY not in st.session_state:
         st.session_state[DATASET_REVISION_KEY] = 0
+    if DATASET_UNDO_STACK_KEY not in st.session_state:
+        st.session_state[DATASET_UNDO_STACK_KEY] = DatasetUndoStack(max_depth=20)
 
 
 def get_dataset() -> Dataset | None:
@@ -68,8 +72,16 @@ def set_dataset(
     *,
     name: str | None = None,
     dirty: bool = False,
+    track_undo: bool = False,
+    preserve_undo: bool = False,
 ) -> None:
     initialize_state()
+    undo_stack = get_dataset_undo_stack()
+    current = st.session_state.get(DATASET_KEY)
+    if track_undo and current is not None:
+        undo_stack.push(current)
+    elif not preserve_undo:
+        undo_stack.clear()
     st.session_state[DATASET_KEY] = dataset
     st.session_state[DATASET_REVISION_KEY] += 1
     if name is not None:
@@ -78,6 +90,25 @@ def set_dataset(
     st.session_state[PROBLEM_KEY] = None
     st.session_state[CONFIGURATION_KEY] = None
     clear_results()
+
+
+def get_dataset_undo_stack() -> DatasetUndoStack:
+    initialize_state()
+    return st.session_state[DATASET_UNDO_STACK_KEY]
+
+
+def undo_last_dataset_edit() -> bool:
+    initialize_state()
+    previous = get_dataset_undo_stack().pop()
+    if previous is None:
+        return False
+    set_dataset(
+        previous,
+        name=get_dataset_name(),
+        dirty=True,
+        preserve_undo=True,
+    )
+    return True
 
 
 def create_empty_dataset(name: str = "Untitled dataset") -> Dataset:
@@ -153,3 +184,4 @@ def reset_all_state() -> None:
         REPEATED_RESULT_KEY,
     ):
         st.session_state[key] = None
+    get_dataset_undo_stack().clear()

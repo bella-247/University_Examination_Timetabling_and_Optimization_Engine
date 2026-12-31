@@ -45,6 +45,28 @@ dataset = get_dataset()
 configuration = get_configuration()
 latest_run = get_latest_run()
 summary = summarize_dataset(dataset) if dataset is not None else None
+semantic_issues = (
+    DatasetService.semantic_issues(dataset) if dataset is not None else ()
+)
+required_dataset_parts = (
+    "departments",
+    "sections",
+    "students",
+    "examinations",
+    "rooms",
+    "time_periods",
+    "timeslots",
+)
+missing_dataset_parts = [
+    item.replace("_", " ")
+    for item in required_dataset_parts
+    if summary is not None and summary[item] == 0
+]
+data_ready = (
+    dataset is not None
+    and not semantic_issues
+    and not missing_dataset_parts
+)
 total_exams = summary["examinations"] if summary else 0
 scheduled_exams = (
     latest_run.evaluation.scheduled_examinations
@@ -147,14 +169,31 @@ with readiness_col:
                 "green" if dataset is not None else "gray",
             ),
             (
+                "Data quality",
+                "Ready"
+                if data_ready
+                else (
+                    "Needs review"
+                    if dataset is not None and semantic_issues
+                    else "Incomplete"
+                    if dataset is not None
+                    else "Waiting"
+                ),
+                "green"
+                if data_ready
+                else "orange"
+                if dataset is not None
+                else "gray",
+            ),
+            (
                 "Configuration",
                 "Configured" if configuration is not None else "Not saved",
-                "green" if configuration is not None else "gray",
+                "green" if configuration is not None and data_ready else "gray",
             ),
             (
                 "Scheduling engine",
-                "Ready" if configuration is not None else "Waiting",
-                "blue" if configuration is not None else "gray",
+                "Ready" if configuration is not None and data_ready else "Waiting",
+                "blue" if configuration is not None and data_ready else "gray",
             ),
             (
                 "Results",
@@ -221,15 +260,42 @@ if dataset is None:
         icon=":material/database:",
     )
 elif configuration is None:
+    if not data_ready:
+        detail = (
+            f"{len(semantic_issues)} data quality issue(s) need attention."
+            if semantic_issues
+            else "Missing records: " + ", ".join(missing_dataset_parts) + "."
+        )
+        st.info(
+            f"Review the dataset before configuring the scheduler. {detail}",
+            title="Check data quality first",
+        )
+        st.page_link(
+            "pages/1_Dataset_Quality.py",
+            label="Review data quality",
+            icon=":material/task_alt:",
+        )
+    else:
+        st.info(
+            "Dataset checks passed. Configure capacity, search, and "
+            "optimization parameters, then run the scheduler.",
+            title="Configure the engine",
+        )
+        st.page_link(
+            "pages/2_Configuration.py",
+            label="Go to Configuration",
+            icon=":material/tune:",
+        )
+elif not data_ready:
     st.info(
-        "Dataset loaded. Configure capacity, search, and optimization "
-        "parameters, then run the scheduler.",
-        title="Configure the engine",
+        "The saved configuration is based on a dataset that needs review. "
+        "Resolve data quality issues before running the scheduler.",
+        title="Review data quality",
     )
     st.page_link(
-        "pages/2_Configuration.py",
-        label="Go to Configuration",
-        icon=":material/tune:",
+        "pages/1_Dataset_Quality.py",
+        label="Review data quality",
+        icon=":material/task_alt:",
     )
 elif latest_run is None:
     st.info(

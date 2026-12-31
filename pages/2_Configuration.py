@@ -33,9 +33,9 @@ render_page_header(
         "weights, and algorithm parameters before generating a timetable."
     ),
     help_content=(
-        "Choose a scheduling algorithm, set hard constraints and room-sharing "
-        "rules, and tune soft-objective weights or optimization settings. Save "
-        "the configuration before opening Timetable to run the scheduler."
+        "Start with a scheduling preset, then adjust capacity and room-sharing "
+        "rules if needed. Advanced search and objective tuning is optional. "
+        "Save your configuration before opening Timetable to run the scheduler."
     ),
 )
 
@@ -53,6 +53,69 @@ if dataset is None:
     st.stop()
 
 existing = get_configuration()
+st.subheader("Start with a preset", icon=":material/bolt:")
+preset_options = {
+    "Quick draft · First-Fit": (
+        "FIRST_FIT",
+        False,
+        "Fast greedy construction for an initial timetable. A failure is not proof that no schedule exists.",
+    ),
+    "Balanced · DSatur": (
+        "DSATUR",
+        False,
+        "Graph-based construction with bounded backtracking and no optimization pass.",
+    ),
+    "Optimize · DSatur + Simulated Annealing": (
+        "DSATUR",
+        True,
+        "Build a feasible timetable, then improve its soft-objective score.",
+    ),
+}
+preset_label = (
+    st.segmented_control(
+        "Configuration preset",
+        list(preset_options),
+        default="Balanced · DSatur",
+        key="configuration_preset",
+    )
+    or "Balanced · DSatur"
+)
+st.caption(preset_options[preset_label][2])
+if st.button(
+    "Apply preset",
+    icon=":material/auto_awesome:",
+    key="configuration_apply_preset",
+):
+    algorithm, optimize, _description = preset_options[preset_label]
+    preset = EngineConfiguration(
+        capacity_factor=existing.capacity_factor if existing else 0.5,
+        min_break_minutes=existing.min_break_minutes if existing else 120,
+        algorithm=algorithm,
+        dsatur_max_search_nodes=(
+            existing.dsatur_max_search_nodes if existing else 10_000
+        ),
+        enable_simulated_annealing=optimize,
+        sa_config=existing.sa_config if existing else SimulatedAnnealingConfig(),
+        objective_config=existing.objective_config if existing else ObjectiveConfig(),
+        room_sharing=(
+            existing.room_sharing if existing else RoomSharingPolicyConfiguration()
+        ),
+        enrollment_policy=existing.enrollment_policy if existing else EnrollmentPolicy(),
+    )
+    try:
+        preset_problem = preset.build_problem(dataset)
+        save_configuration(preset, preset_problem)
+        st.rerun()
+    except SemanticValidationError as error:
+        st.error(
+            "This preset could not be applied because the dataset needs review.",
+            title="Check data quality",
+        )
+        for issue in error.issues:
+            st.write(f"- **{issue.code}**: {issue.message}")
+    except (ValidationError, ValueError) as error:
+        st.error(f"Unable to apply preset: {error}", title="Preset not applied")
+
 algorithm_labels = ["First-Fit", "DSatur", "DSatur + Simulated Annealing"]
 if existing is None:
     algorithm_index = 1
@@ -172,111 +235,112 @@ st.info(
     title="Enrollment policy",
 )
 
-st.subheader("Algorithm parameters")
-dsatur_max_search_nodes = st.number_input(
-    "DSatur maximum search nodes",
-    min_value=1,
-    max_value=1_000_000,
-    value=int(
-        existing.dsatur_max_search_nodes if existing is not None else 10_000
-    ),
-    step=100,
-    help="Bounded search limit; reaching it yields SEARCH_LIMIT_REACHED.",
-)
-sa_defaults = (
-    existing.sa_config
-    if existing is not None
-    else SimulatedAnnealingConfig()
-)
-with st.container(border=True):
-    st.markdown("**Simulated Annealing parameters**")
-    st.caption(
-        "Engine defaults: initial temperature 100, minimum 0.1, cooling 0.95, "
-        "500 iterations per temperature, 50,000 maximum iterations, seed 0. "
-        "For a faster interactive demo, reduce the iteration limits."
+with st.expander("Advanced tuning", icon=":material/tune:"):
+    st.subheader("Algorithm parameters")
+    dsatur_max_search_nodes = st.number_input(
+        "DSatur maximum search nodes",
+        min_value=1,
+        max_value=1_000_000,
+        value=int(
+            existing.dsatur_max_search_nodes if existing is not None else 10_000
+        ),
+        step=100,
+        help="Bounded search limit; reaching it yields SEARCH_LIMIT_REACHED.",
     )
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        initial_temperature = st.number_input(
-            "Initial temperature",
-            min_value=0.001,
-            max_value=1_000_000.0,
-            value=float(sa_defaults.initial_temperature),
-            step=1.0,
-            format="%.3f",
+    sa_defaults = (
+        existing.sa_config
+        if existing is not None
+        else SimulatedAnnealingConfig()
+    )
+    with st.container(border=True):
+        st.markdown("**Simulated Annealing parameters**")
+        st.caption(
+            "Engine defaults: initial temperature 100, minimum 0.1, cooling 0.95, "
+            "500 iterations per temperature, 50,000 maximum iterations, seed 0. "
+            "For a faster interactive demo, reduce the iteration limits."
         )
-        minimum_temperature = st.number_input(
-            "Minimum temperature",
-            min_value=0.001,
-            max_value=1_000_000.0,
-            value=float(sa_defaults.minimum_temperature),
-            step=0.1,
-            format="%.3f",
-        )
-    with col2:
-        cooling_rate = st.number_input(
-            "Cooling rate",
-            min_value=0.001,
-            max_value=0.999,
-            value=float(sa_defaults.cooling_rate),
-            step=0.01,
-            format="%.3f",
-        )
-        iterations_per_temperature = st.number_input(
-            "Iterations per temperature",
-            min_value=1,
-            max_value=1_000_000,
-            value=int(sa_defaults.iterations_per_temperature),
-            step=10,
-        )
-    with col3:
-        max_iterations = st.number_input(
-            "Maximum iterations",
-            min_value=1,
-            max_value=10_000_000,
-            value=int(sa_defaults.max_iterations),
-            step=100,
-        )
-        seed = st.number_input(
-            "Random seed",
-            min_value=0,
-            max_value=2_147_483_647,
-            value=int(sa_defaults.seed),
-            step=1,
-        )
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            initial_temperature = st.number_input(
+                "Initial temperature",
+                min_value=0.001,
+                max_value=1_000_000.0,
+                value=float(sa_defaults.initial_temperature),
+                step=1.0,
+                format="%.3f",
+            )
+            minimum_temperature = st.number_input(
+                "Minimum temperature",
+                min_value=0.001,
+                max_value=1_000_000.0,
+                value=float(sa_defaults.minimum_temperature),
+                step=0.1,
+                format="%.3f",
+            )
+        with col2:
+            cooling_rate = st.number_input(
+                "Cooling rate",
+                min_value=0.001,
+                max_value=0.999,
+                value=float(sa_defaults.cooling_rate),
+                step=0.01,
+                format="%.3f",
+            )
+            iterations_per_temperature = st.number_input(
+                "Iterations per temperature",
+                min_value=1,
+                max_value=1_000_000,
+                value=int(sa_defaults.iterations_per_temperature),
+                step=10,
+            )
+        with col3:
+            max_iterations = st.number_input(
+                "Maximum iterations",
+                min_value=1,
+                max_value=10_000_000,
+                value=int(sa_defaults.max_iterations),
+                step=100,
+            )
+            seed = st.number_input(
+                "Random seed",
+                min_value=0,
+                max_value=2_147_483_647,
+                value=int(sa_defaults.seed),
+                step=1,
+            )
 
-st.subheader("Soft objective weights")
-st.caption(
-    "Weights apply to the five normalized soft objective components; lower "
-    "weighted total cost is better."
-)
-weights = (
-    existing.objective_config.weights if existing is not None else ObjectiveWeights()
-)
-objective_config_existing = (
-    existing.objective_config if existing is not None else ObjectiveConfig()
-)
-weight_columns = st.columns(5)
-weight_inputs = {}
-for column, (name, label, value) in zip(
-    weight_columns,
-    [
-        ("fairness", "Fairness", weights.fairness),
-        ("utilization", "Utilization", weights.utilization),
-        ("fragmentation", "Fragmentation", weights.fragmentation),
-        ("convenience", "Convenience", weights.convenience),
-        ("compactness", "Compactness", weights.compactness),
-    ],
-):
-    with column:
-        weight_inputs[name] = st.number_input(
-            label,
-            min_value=0.0,
-            max_value=100.0,
-            value=float(value),
-            step=0.1,
-        )
-with st.expander("Objective thresholds"):
+    st.subheader("Soft objective weights")
+    st.caption(
+        "Weights apply to the five normalized soft objective components; lower "
+        "weighted total cost is better."
+    )
+    weights = (
+        existing.objective_config.weights if existing is not None else ObjectiveWeights()
+    )
+    objective_config_existing = (
+        existing.objective_config if existing is not None else ObjectiveConfig()
+    )
+    weight_columns = st.columns(5)
+    weight_inputs = {}
+    for column, (name, label, value) in zip(
+        weight_columns,
+        [
+            ("fairness", "Fairness", weights.fairness),
+            ("utilization", "Utilization", weights.utilization),
+            ("fragmentation", "Fragmentation", weights.fragmentation),
+            ("convenience", "Convenience", weights.convenience),
+            ("compactness", "Compactness", weights.compactness),
+        ],
+    ):
+        with column:
+            weight_inputs[name] = st.number_input(
+                label,
+                min_value=0.0,
+                max_value=100.0,
+                value=float(value),
+                step=0.1,
+            )
+    st.subheader("Objective thresholds")
     col1, col2 = st.columns(2, gap="large")
     with col1:
         fairness_round_unit = st.selectbox(
@@ -335,6 +399,7 @@ with st.expander("Objective thresholds"):
             value=float(objective_config_existing.compactness_span_weight),
             step=0.1,
         )
+
 
 if st.button(
     "Save configuration and build problem",
