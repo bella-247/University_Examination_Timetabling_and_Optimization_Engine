@@ -1,0 +1,48 @@
+
+<div class="tt-shell" role="region" aria-label="Examination timetable">
+  <div class="tt-toolbar">
+    <div class="tt-summary">
+      <p class="tt-kicker">Schedule at a glance</p>
+      <p class="tt-summary-line" data-role="summary">Preparing the timetable.</p>
+      <p class="tt-summary-hint">Hover or focus a card to preview details; select a card to pin it.</p>
+    </div>
+    <div class="tt-viewswitch" role="tablist" aria-label="Timetable visualizations">
+      <button type="button" role="tab" id="tt-tab-calendar" data-view="calendar" aria-controls="tt-panel-calendar" aria-selected="true" tabindex="0">Calendar</button>
+      <button type="button" role="tab" id="tt-tab-timeline" data-view="timeline" aria-controls="tt-panel-timeline" aria-selected="false" tabindex="-1">Timeline</button>
+      <button type="button" role="tab" id="tt-tab-loadmap" data-view="loadmap" aria-controls="tt-panel-loadmap" aria-selected="false" tabindex="-1">Load map</button>
+      <button type="button" role="tab" id="tt-tab-agenda" data-view="agenda" aria-controls="tt-panel-agenda" aria-selected="false" tabindex="-1">Agenda</button>
+      <button type="button" role="tab" id="tt-tab-rooms" data-view="rooms" aria-controls="tt-panel-rooms" aria-selected="false" tabindex="-1">Room board</button>
+    </div>
+  </div>
+  <aside class="tt-inspector" data-role="inspector" aria-label="Examination preview" aria-live="polite" aria-atomic="true" hidden>
+    <div class="tt-inspector-content" data-role="inspector-content"></div>
+  </aside>
+  <div class="tt-panel" id="tt-panel-calendar" data-panel="calendar" role="tabpanel" aria-labelledby="tt-tab-calendar" tabindex="0">
+    <div class="tt-calendar-scroll">
+      <table class="tt-calendar" data-role="calendar" aria-label="Examination timetable by date and period"></table>
+    </div>
+    <p class="tt-footnote" data-role="calendar-note"></p>
+  </div>
+  <div class="tt-panel" id="tt-panel-timeline" data-panel="timeline" role="tabpanel" aria-labelledby="tt-tab-timeline" tabindex="0" hidden>
+    <div class="tt-timeline" data-role="timeline"></div>
+  </div>
+  <div class="tt-panel" id="tt-panel-loadmap" data-panel="loadmap" role="tabpanel" aria-labelledby="tt-tab-loadmap" tabindex="0" hidden>
+    <div class="tt-loadmap" data-role="loadmap"></div>
+  </div>
+  <div class="tt-panel" id="tt-panel-agenda" data-panel="agenda" role="tabpanel" aria-labelledby="tt-tab-agenda" tabindex="0" hidden>
+    <div class="tt-agenda" data-role="agenda"></div>
+  </div>
+  <div class="tt-panel" id="tt-panel-rooms" data-panel="rooms" role="tabpanel" aria-labelledby="tt-tab-rooms" tabindex="0" hidden>
+    <div class="tt-roomboard" data-role="roomboard"></div>
+  </div>
+  <section class="tt-unscheduled" data-role="unscheduled-wrap" hidden>
+    <div class="tt-section-heading">
+      <div>
+        <p class="tt-kicker">Outside the grid</p>
+        <h4 class="tt-section-title">Unscheduled examinations</h4>
+      </div>
+      <span class="tt-count" data-role="unscheduled-count"></span>
+    </div>
+    <div class="tt-unscheduled-list" data-role="unscheduled"></div>
+  </section>
+</div>
