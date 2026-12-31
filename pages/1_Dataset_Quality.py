@@ -78,6 +78,27 @@ if semantic_issues:
         hide_index=True,
         alt="Data quality issues and the affected dataset records.",
     )
+    for issue in semantic_issues:
+        targets = []
+        if issue.code == "ENROLLMENT_POLICY_VIOLATION":
+            targets = [
+                ("Students", issue.entities[0]),
+                ("Examinations", issue.entities[1]),
+            ]
+        elif issue.code == "NO_ELIGIBLE_TIMESLOT" and issue.entities:
+            targets = [("Examinations", issue.entities[0])]
+        elif issue.code == "ZERO_USABLE_CAPACITY" and issue.entities:
+            targets = [("Rooms", issue.entities[0])]
+        if targets:
+            with st.container(horizontal=True):
+                st.caption(issue.message)
+                for resource, entity_id in targets:
+                    st.page_link(
+                        "pages/1_Dataset_Manage.py",
+                        label=f"Edit {resource[:-1]} {entity_id}",
+                        icon=":material/edit_note:",
+                        query_params={"resource": resource, "search": entity_id},
+                    )
 elif not missing_resources:
     st.success("Structural and semantic validation passed.", title="Dataset checks passed")
 

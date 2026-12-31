@@ -70,6 +70,99 @@ class DSaturScheduler:
                 best_exam_id = exam_id
         return best_exam_id
 
+    def _backtrack(
+        self,
+        stack: list[list[object]],
+        state: ScheduleState,
+    ) -> bool:
+        """Undo parent assignment after a dead end. Return False if stack is empty."""
+        if not stack:
+            return False
+        parent_exam_id = str(stack[-1][0])
+        if parent_exam_id in state.assignments:
+            state.undo_assignment(parent_exam_id)
+        return True
+
+    def _build_failure_result(
+        self,
+        *,
+        limit_reached: bool,
+        allocation_truncated_seen: bool,
+        policy_unverified_seen: bool,
+        policy_reason: str,
+        statistics: SearchStatistics,
+        expected_exam_ids: tuple[str, ...],
+    ) -> AlgorithmResult:
+        if limit_reached or allocation_truncated_seen:
+            status = SchedulingStatus.SEARCH_LIMIT_REACHED
+            reason_code = "SEARCH_LIMIT_REACHED"
+            reason = (
+                f"DSatur reached the search-node limit of "
+                f"{self.max_search_nodes} before proving feasibility or "
+                "infeasibility."
+                if limit_reached
+                else (
+                    "DSatur reached the per-slot room-allocation alternative "
+                    f"limit ({self.max_room_alternatives}) before proving "
+                    "infeasibility."
+                )
+            )
+        elif policy_unverified_seen:
+            status = SchedulingStatus.POLICY_UNVERIFIED
+            reason_code = "POLICY_UNVERIFIED"
+            reason = (
+                "DSatur search was blocked by missing or unverifiable "
+                f"room-sharing policy configuration: {policy_reason}"
+            )
+        else:
+            status = SchedulingStatus.INFEASIBLE
+            reason_code = "INFEASIBLE"
+            reason = (
+                "DSatur exhausted its complete defined candidate search space "
+                "without finding a feasible timetable or encountering a search "
+                "limit or missing-policy block."
+            )
+        return AlgorithmResult(
+            status=status,
+            timetable=Timetable(status=status),
+            reason=reason,
+            reason_code=reason_code,
+            statistics=statistics,
+            expected_exam_ids=expected_exam_ids,
+        )
+
+    def _build_scheduled_result(
+        self,
+        state: ScheduleState,
+        checker: FeasibilityChecker,
+        statistics: SearchStatistics,
+        expected_exam_ids: tuple[str, ...],
+    ) -> AlgorithmResult:
+        violations = checker.check_schedule(
+            state.assignments,
+            state.allocations,
+        )
+        if violations:
+            status = SchedulingStatus.ERROR
+            reason = (
+                "DSatur produced a complete assignment but internal "
+                f"feasibility checking found {len(violations)} violation(s): "
+                f"{violations[0].message}"
+            )
+            reason_code = "INTERNAL_FEASIBILITY_FAILURE"
+        else:
+            status = SchedulingStatus.SCHEDULED
+            reason = ""
+            reason_code = ""
+        return AlgorithmResult(
+            status=status,
+            timetable=state.to_timetable(status=status),
+            reason=reason,
+            reason_code=reason_code,
+            statistics=statistics,
+            expected_exam_ids=expected_exam_ids,
+        )
+
     def solve(self) -> AlgorithmResult:
         started = perf_counter()
         expected_exam_ids = tuple(
@@ -106,10 +199,7 @@ class DSaturScheduler:
         stack: list[list[object]] = []
         need_expand = True
 
-        while True:
-            if state.is_complete():
-                outcome = _SearchOutcome.SCHEDULED
-                break
+        while not state.is_complete():
             if need_expand:
                 if search_nodes >= self.max_search_nodes:
                     limit_reached = True
@@ -129,18 +219,14 @@ class DSaturScheduler:
                 if generator.last_search_truncated:
                     allocation_truncated_seen = True
                 if not candidates:
-                    if not stack:
+                    if not self._backtrack(stack, state):
                         outcome = (
                             _SearchOutcome.POLICY_UNVERIFIED
                             if policy_unverified_seen
                             else _SearchOutcome.DEAD_END
                         )
                         break
-                    # Dead end on child: backtrack to parent frame
-                    parent_exam_id = str(stack[-1][0])
-                    if parent_exam_id in state.assignments:
-                        state.undo_assignment(parent_exam_id)
-                        backtracks += 1
+                    backtracks += 1
                     need_expand = False
                     continue
                 stack.append([exam_id, candidates, 0])
@@ -153,17 +239,14 @@ class DSaturScheduler:
 
             if idx >= len(candidates):  # type: ignore[arg-type]
                 stack.pop()
-                if not stack:
+                if not self._backtrack(stack, state):
                     outcome = (
                         _SearchOutcome.POLICY_UNVERIFIED
                         if policy_unverified_seen
                         else _SearchOutcome.DEAD_END
                     )
                     break
-                parent_exam_id = str(stack[-1][0])
-                if parent_exam_id in state.assignments:
-                    state.undo_assignment(parent_exam_id)
-                    backtracks += 1
+                backtracks += 1
                 continue
 
             candidate = candidates[idx]  # type: ignore[index]
@@ -174,76 +257,29 @@ class DSaturScheduler:
                 candidate.allocations,
             )
             need_expand = True
-        elapsed = perf_counter() - started
+        else:
+            outcome = _SearchOutcome.SCHEDULED
+
         statistics = SearchStatistics(
             algorithm="DSATUR",
             allocation_calls=generator.allocation_calls,
             candidate_evaluations=generator.evaluated_timeslots,
             search_nodes=search_nodes,
             backtracks=backtracks,
-            elapsed_seconds=elapsed,
+            elapsed_seconds=perf_counter() - started,
         )
         if outcome is _SearchOutcome.SCHEDULED:
-            violations = checker.check_schedule(
-                state.assignments,
-                state.allocations,
+            return self._build_scheduled_result(
+                state,
+                checker,
+                statistics,
+                expected_exam_ids,
             )
-            if violations:
-                status = SchedulingStatus.ERROR
-                reason = (
-                    "DSatur produced a complete assignment but internal "
-                    f"feasibility checking found {len(violations)} violation(s): "
-                    f"{violations[0].message}"
-                )
-                reason_code = "INTERNAL_FEASIBILITY_FAILURE"
-            else:
-                status = SchedulingStatus.SCHEDULED
-                reason = ""
-                reason_code = ""
-            return AlgorithmResult(
-                status=status,
-                timetable=state.to_timetable(status=status),
-                reason=reason,
-                reason_code=reason_code,
-                statistics=statistics,
-                expected_exam_ids=expected_exam_ids,
-            )
-
-        if limit_reached or allocation_truncated_seen:
-            status = SchedulingStatus.SEARCH_LIMIT_REACHED
-            reason_code = "SEARCH_LIMIT_REACHED"
-            if limit_reached:
-                reason = (
-                    f"DSatur reached the search-node limit of "
-                    f"{self.max_search_nodes} before proving feasibility or "
-                    "infeasibility."
-                )
-            else:
-                reason = (
-                    "DSatur reached the per-slot room-allocation alternative "
-                    f"limit ({self.max_room_alternatives}) before proving "
-                    "infeasibility."
-                )
-        elif policy_unverified_seen:
-            status = SchedulingStatus.POLICY_UNVERIFIED
-            reason_code = "POLICY_UNVERIFIED"
-            reason = (
-                "DSatur search was blocked by missing or unverifiable "
-                f"room-sharing policy configuration: {policy_reason}"
-            )
-        else:
-            status = SchedulingStatus.INFEASIBLE
-            reason_code = "INFEASIBLE"
-            reason = (
-                "DSatur exhausted its complete defined candidate search space "
-                "without finding a feasible timetable or encountering a search "
-                "limit or missing-policy block."
-            )
-        return AlgorithmResult(
-            status=status,
-            timetable=Timetable(status=status),
-            reason=reason,
-            reason_code=reason_code,
+        return self._build_failure_result(
+            limit_reached=limit_reached,
+            allocation_truncated_seen=allocation_truncated_seen,
+            policy_unverified_seen=policy_unverified_seen,
+            policy_reason=policy_reason,
             statistics=statistics,
             expected_exam_ids=expected_exam_ids,
         )

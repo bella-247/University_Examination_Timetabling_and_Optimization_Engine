@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 from datetime import date, time
 from typing import Callable
 
@@ -19,6 +20,7 @@ from scheduler.domain.models import (
     TimePeriod,
     Timeslot,
 )
+from scheduler.services.dataset_csv import build_csv_template, import_csv_records
 from scheduler.services.dataset_editor import (
     add_department,
     add_examination,
@@ -72,6 +74,14 @@ from scheduler.ui.dataset_editor.time_editors import (
 )
 
 def render_dataset_manager(dataset: Dataset) -> None:
+    requested_resource = st.query_params.get("resource")
+    requested_search = st.query_params.get("search")
+    if requested_resource in _RESOURCE_NAMES:
+        st.session_state["manager_resource"] = requested_resource
+    if requested_search:
+        st.session_state["manager_search"] = requested_search
+    if requested_resource or requested_search:
+        st.query_params.clear()
     st.subheader("Manage records", icon=":material/edit:")
     st.write(
         "Choose a record type, review what is already in the dataset, then "
@@ -109,11 +119,72 @@ def render_dataset_manager(dataset: Dataset) -> None:
         st.caption(f"{len(visible):,} matching record(s)")
     action = st.segmented_control(
         "Record action",
-        ["Edit table", "Add", "Update", "Delete"],
+        ["Edit table", "Add", "Update", "Delete", "Import CSV"],
         default="Edit table",
         key="manager_action",
     ) or "Add"
-    if action == "Edit table":
+    if action == "Import CSV":
+        st.dataframe(
+            visible,
+            width="stretch",
+            height=260,
+            hide_index=True,
+            alt=f"{selected} records before CSV import.",
+        )
+        st.caption(
+            "Import adds records to this dataset. Every row is validated first; "
+            "if any row is invalid, nothing is added."
+        )
+        st.download_button(
+            "Download CSV template",
+            data=build_csv_template(selected),
+            file_name=f"{selected.lower().replace(' ', '_')}_template.csv",
+            mime="text/csv",
+            on_click="ignore",
+            key=f"csv_template_{selected}",
+        )
+        uploaded = st.file_uploader(
+            f"Choose a {selected.lower()} CSV",
+            type=["csv"],
+            key=f"csv_upload_{selected}",
+        )
+        if uploaded is not None:
+            content = uploaded.getvalue()
+            try:
+                preview = pd.read_csv(
+                    io.BytesIO(content),
+                    dtype=str,
+                    keep_default_na=False,
+                )
+            except (
+                UnicodeDecodeError,
+                pd.errors.EmptyDataError,
+                pd.errors.ParserError,
+            ) as error:
+                st.error(f"Could not preview this CSV: {error}")
+            else:
+                st.caption(f"Preview · first {min(len(preview), 20)} of {len(preview)} rows")
+                st.dataframe(
+                    preview.head(20),
+                    width="stretch",
+                    hide_index=True,
+                    alt=f"Preview of the uploaded {selected.lower()} CSV.",
+                )
+                result = import_csv_records(dataset, selected, content)
+                if result.ok:
+                    if st.button(
+                        f"Import {result.imported_rows} record(s)",
+                        type="primary",
+                        key=f"csv_import_{selected}",
+                    ):
+                        set_dataset(result.dataset, dirty=True, track_undo=True)
+                        st.session_state.pop(f"csv_upload_{selected}", None)
+                        st.rerun()
+                else:
+                    st.error("Import blocked. Fix these issues and upload again:")
+                    for error in result.errors:
+                        st.write(f"- {error}")
+    elif action == "Edit table":
         editable, row_ids, editor_options = _editable_table(dataset, selected)
         filtered_row_ids = row_ids
         if query.strip() and not editable.empty:
